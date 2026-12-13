@@ -703,6 +703,37 @@ export default function Home() {
 
         <section className="flex-1 overflow-y-auto px-3 sm:px-6 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
+            {messages.length === 1 && documents.length === 0 && (
+              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-6 sm:px-8 sm:py-8 text-center">
+                <h2 className="text-lg sm:text-xl font-semibold text-white">
+                  Ask your documents. Get answers you can verify.
+                </h2>
+                <p className="text-sm text-slate-400 mt-2 max-w-xl mx-auto">
+                  Every answer cites the exact chunks it came from, with real cosine similarity. No signup.
+                </p>
+                <div className="grid sm:grid-cols-3 gap-3 mt-5 text-left">
+                  {[
+                    ['1. Add a document', 'Upload a .txt, .md or .pdf, or use the sample.'],
+                    ['2. Ask a question', 'Plain English. Follow-ups remember context.'],
+                    ['3. Check the sources', 'Open any chunk to see the text behind the answer.'],
+                  ].map(([title, body]) => (
+                    <div key={title} className="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3">
+                      <p className="text-xs font-semibold text-emerald-400">{title}</p>
+                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">{body}</p>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleTrySample}
+                  disabled={uploading || !sessionId}
+                  className="mt-5 px-6 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                >
+                  {uploading ? 'Loading...' : 'Try the sample document'}
+                </button>
+              </div>
+            )}
+
             {messages.map((msg, i) => (
               <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-2xl w-full ${msg.role === 'user' ? 'flex justify-end' : ''}`}>
