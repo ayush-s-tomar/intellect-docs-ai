@@ -36,4 +36,6 @@ export const RATE_LIMIT = {
 export const RETENTION = {
   // Documents older than this are deleted by the daily cleanup job.
   DAYS: 14,
+  // Feedback rows (question and answer text) are deleted after this many days.
+  FEEDBACK_DAYS: 90,
 } as const

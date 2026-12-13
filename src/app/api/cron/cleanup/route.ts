@@ -30,6 +30,19 @@ export async function GET(req: NextRequest) {
     }
 
     const cutoff = expiryCutoff(new Date(), RETENTION.DAYS).toISOString()
+    const feedbackCutoff = expiryCutoff(new Date(), RETENTION.FEEDBACK_DAYS).toISOString()
+
+    // Feedback holds question and answer text, so it expires independently of documents.
+    const { data: oldFeedback, error: feedbackError } = await supabaseAdmin
+      .from('feedback')
+      .delete()
+      .lt('created_at', feedbackCutoff)
+      .select('id')
+
+    if (feedbackError) {
+      logger.error('cleanup', 'Feedback delete failed', { error: feedbackError.message })
+    }
+    const feedbackDeleted = oldFeedback?.length ?? 0
 
     const { data: expired, error: selectError } = await supabaseAdmin
       .from('documents')
@@ -44,7 +57,7 @@ export async function GET(req: NextRequest) {
 
     const ids = (expired ?? []).map(d => d.id)
     if (ids.length === 0) {
-      return apiSuccess({ deleted: 0, cutoff })
+      return apiSuccess({ deleted: 0, feedbackDeleted, cutoff })
     }
 
     // Chunks first, so nothing is orphaned even without ON DELETE CASCADE.
@@ -60,8 +73,8 @@ export async function GET(req: NextRequest) {
       return apiError('UPSTREAM_ERROR', 'Cleanup failed')
     }
 
-    logger.info('cleanup', 'Expired documents deleted', { deleted: ids.length, cutoff })
-    return apiSuccess({ deleted: ids.length, cutoff })
+    logger.info('cleanup', 'Expired data deleted', { deleted: ids.length, feedbackDeleted, cutoff })
+    return apiSuccess({ deleted: ids.length, feedbackDeleted, cutoff })
   } catch (err) {
     return handleApiError(err, 'cleanup')
   }
