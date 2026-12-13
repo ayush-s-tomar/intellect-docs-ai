@@ -10,6 +10,7 @@ interface Message {
   role: 'user' | 'assistant'
   content: string
   sources?: { content: string; document_id: string; similarity?: number | null }[]
+  rating?: 1 | -1
 }
 
 interface Document {
@@ -347,6 +348,33 @@ export default function Home() {
     setMessages([WELCOME_MESSAGE])
     setInput('')
     setExpandedSource(null)
+  }
+
+  const handleFeedback = async (index: number, rating: 1 | -1) => {
+    const msg = messages[index]
+    if (!msg || msg.rating || !sessionId) return
+    const prior = messages[index - 1]
+    const question = prior && prior.role === 'user' ? prior.content.slice(0, 500) : ''
+
+    setMessages(prev => prev.map((m, i) => (i === index ? { ...m, rating } : m)))
+    try {
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: sessionId,
+          rating,
+          question,
+          answer: msg.content.slice(0, 2000),
+          sourcesCount: msg.sources?.length ?? 0,
+        }),
+      })
+      const data: ApiResponse<{ saved: boolean }> = await res.json()
+      if (!data.success) throw new Error(data.error)
+    } catch {
+      setMessages(prev => prev.map((m, i) => (i === index ? { ...m, rating: undefined } : m)))
+      showToast('Could not save feedback. Please try again.', 'error', 3000)
+    }
   }
 
   const handleCopy = async (text: string, index: number) => {
@@ -805,7 +833,41 @@ export default function Home() {
                     )}
 
                     {msg.role === 'assistant' && msg.content && (
-                      <div className="mt-3 flex justify-end">
+                      <div className="mt-3 flex items-center justify-end gap-2">
+                        {i > 0 && msg.sources && msg.sources.length > 0 && !(loading && i === messages.length - 1) && (
+                          <>
+                            <span
+                              className="text-[11px] text-slate-500 mr-1"
+                              title="Saves your question and this answer to help improve AskMyDocs"
+                            >
+                              {msg.rating ? 'Thanks for the feedback' : 'Helpful?'}
+                            </span>
+                            <button
+                              onClick={() => handleFeedback(i, 1)}
+                              disabled={!!msg.rating}
+                              aria-label="Helpful answer"
+                              className={`text-sm px-2 py-1 rounded-lg border transition-all disabled:cursor-default ${
+                                msg.rating === 1
+                                  ? 'border-emerald-500/40 bg-emerald-500/10'
+                                  : 'border-slate-700 hover:border-emerald-500/30 disabled:opacity-40'
+                              }`}
+                            >
+                              👍
+                            </button>
+                            <button
+                              onClick={() => handleFeedback(i, -1)}
+                              disabled={!!msg.rating}
+                              aria-label="Unhelpful answer"
+                              className={`text-sm px-2 py-1 rounded-lg border transition-all disabled:cursor-default ${
+                                msg.rating === -1
+                                  ? 'border-red-500/40 bg-red-500/10'
+                                  : 'border-slate-700 hover:border-red-500/30 disabled:opacity-40'
+                              }`}
+                            >
+                              👎
+                            </button>
+                          </>
+                        )}
                         <button
                           onClick={() => handleCopy(msg.content, i)}
                           className="text-[11px] uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all border-slate-700 text-slate-500 hover:text-emerald-400 hover:border-emerald-500/30"

@@ -41,6 +41,14 @@ export const uploadFieldsSchema = z.object({
   session_id: sessionIdSchema,
 })
 
+export const feedbackRequestSchema = z.object({
+  session_id: sessionIdSchema,
+  rating: z.union([z.literal(1), z.literal(-1)]),
+  question: z.string().max(500, 'Question is too long').default(''),
+  answer: z.string().max(2000, 'Answer is too long').default(''),
+  sourcesCount: z.number().int().min(0).max(50).default(0),
+})
+
 export function formatZodError(error: z.ZodError): string {
   return error.issues
     .map(issue => `${issue.path.join('.') || 'body'}: ${issue.message}`)
