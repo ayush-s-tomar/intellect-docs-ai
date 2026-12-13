@@ -31,6 +31,11 @@ type ApiResponse<T> =
   | { success: true; data: T }
   | { success: false; error: string; code: string }
 
+const WELCOME_MESSAGE: Message = {
+  role: 'assistant',
+  content: "Welcome. Upload a document, select it from the sidebar, then ask me anything. I'll answer strictly from your document and show you exactly where the answer came from.",
+}
+
 const EXAMPLE_QUESTIONS = [
   'What is this document about?',
   'Summarize the key points',
@@ -46,12 +51,7 @@ const HANDBOOK_QUESTIONS = [
 export default function Home() {
   const sessionId = useSessionId()
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: 'assistant',
-      content: "Welcome. Upload a document, select it from the sidebar, then ask me anything. I'll answer strictly from your document and show you exactly where the answer came from.",
-    },
-  ])
+  const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -340,6 +340,13 @@ export default function Home() {
     a.click()
     URL.revokeObjectURL(url)
     showToast('Chat exported successfully', 'success', 2000)
+  }
+
+  const handleNewChat = () => {
+    if (loading) return
+    setMessages([WELCOME_MESSAGE])
+    setInput('')
+    setExpandedSource(null)
   }
 
   const handleCopy = async (text: string, index: number) => {
@@ -676,6 +683,15 @@ export default function Home() {
           </div>
 
           <div className="flex items-center gap-3 sm:gap-4">
+            {messages.length > 1 && (
+              <button
+                onClick={handleNewChat}
+                disabled={loading}
+                className="text-[11px] uppercase tracking-wider text-slate-500 hover:text-emerald-400 border border-slate-800 hover:border-emerald-500/30 px-3 py-1.5 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                New chat
+              </button>
+            )}
             {messages.length > 1 && (
               <button
                 onClick={handleExportChat}
