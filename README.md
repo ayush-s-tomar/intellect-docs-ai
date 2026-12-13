@@ -171,6 +171,17 @@ Runs vary by about a point with no code change (runs 1 and 2), so treat the over
 
 **How to read these numbers.** They are a self-graded regression signal, not a benchmark: the same Groq model family answers and judges, the set is 8 questions on one document, and the digit check cannot tell real quantities from section numbers. Aggregate questions ("list every name") are also a structural limit of top-5 chunk retrieval. The live `/eval` dashboard is the source of truth.
 
+## Retrieval check (no LLM)
+
+`/eval/retrieval` runs 22 questions on the sample handbook, each with a known fact that must appear in a retrieved chunk, and compares hybrid search with vector-only search. It uses only Cohere and Supabase, so it costs no LLM tokens.
+
+| Method | Hit@1 | Hit@3 | Hit@5 | MRR |
+| --- | --- | --- | --- | --- |
+| Hybrid (vector + full-text, RRF) | 100% | 100% | 100% | 1.00 |
+| Vector only | 86% | 100% | 100% | 0.92 |
+
+Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 22 (it ranked paid leave second and both hotel-cap questions third). **Read this carefully:** the handbook is only 4 chunks long, so hit@5 is close to 100% by construction and the gap is 3 questions on one small document. It is evidence that hybrid helps, not a benchmark. On the same handbook the LLM-graded eval scored 9.8/10 (8 of 8 scored); that is an easy, clean document, so it is not comparable with the 7.1 to 9.3 runs on the CAT study guide.
+
 ## Reliability
 
 | Limit | Value |
