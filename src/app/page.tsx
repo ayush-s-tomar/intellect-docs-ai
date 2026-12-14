@@ -32,6 +32,9 @@ type ApiResponse<T> =
   | { success: true; data: T }
   | { success: false; error: string; code: string }
 
+// "(Chunk 3)" becomes a #cite-3 link so it can be rendered as a clickable pill.
+const linkCitations = (text: string) => text.replace(/\bChunk (\d+)/g, '[Chunk $1](#cite-$1)')
+
 const WELCOME_MESSAGE: Message = {
   role: 'assistant',
   content: "Welcome. Upload a document, select it from the sidebar, then ask me anything. I'll answer strictly from your document and show you exactly where the answer came from.",
@@ -341,6 +344,13 @@ export default function Home() {
     a.click()
     URL.revokeObjectURL(url)
     showToast('Chat exported successfully', 'success', 2000)
+  }
+
+  const openCitation = (messageIndex: number, chunkNumber: number) => {
+    setExpandedSource(chunkNumber - 1 + messageIndex * 100)
+    setTimeout(() => {
+      document.getElementById(`src-${messageIndex}-${chunkNumber - 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 50)
   }
 
   const handleNewChat = () => {
@@ -826,7 +836,25 @@ export default function Home() {
                   }`}>
                     {msg.role === 'assistant' ? (
                       <div className="markdown-body [&_p]:mb-3 [&_p:last-child]:mb-0 [&_strong]:text-slate-100 [&_strong]:font-semibold [&_em]:text-slate-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_li]:mb-1 [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-[13px] [&_code]:text-emerald-300 [&_pre]:bg-slate-950 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:mb-3 [&_a]:text-emerald-400 [&_a]:underline [&_h1]:text-base [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mb-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-700 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400 [&_blockquote]:italic">
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        <ReactMarkdown
+                          components={{
+                            a: ({ href, children }) => {
+                              const m = href?.match(/^#cite-(\d+)$/)
+                              if (!m) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => openCitation(i, Number(m[1]))}
+                                  className="mx-0.5 px-1.5 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium text-emerald-300 no-underline hover:bg-emerald-500/20 transition-colors"
+                                >
+                                  {children}
+                                </button>
+                              )
+                            },
+                          }}
+                        >
+                          {linkCitations(msg.content)}
+                        </ReactMarkdown>
                       </div>
                     ) : (
                       <p className="whitespace-pre-wrap">{msg.content}</p>
@@ -883,7 +911,7 @@ export default function Home() {
                           Sources ({msg.sources.length} chunks · hybrid search · % = cosine similarity)
                         </p>
                         {msg.sources.map((src, si) => (
-                          <div key={si} className="rounded-lg border border-slate-800 overflow-hidden">
+                          <div key={si} id={`src-${i}-${si}`} className="rounded-lg border border-slate-800 overflow-hidden">
                             <button
                               onClick={() => setExpandedSource(expandedSource === si + i * 100 ? null : si + i * 100)}
                               className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/60 hover:bg-slate-900 transition-colors text-left"
