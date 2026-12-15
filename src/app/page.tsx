@@ -2,16 +2,12 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
-import ReactMarkdown from 'react-markdown'
 import { useSessionId } from '@/hooks/useSessionId'
 import { UPLOAD, RATE_LIMIT } from '@/lib/config'
-
-interface Message {
-  role: 'user' | 'assistant'
-  content: string
-  sources?: { content: string; document_id: string; similarity?: number | null }[]
-  rating?: 1 | -1
-}
+import AccountControl from '@/components/AccountControl'
+import AssistantMessageContent from '@/components/AssistantMessageContent'
+import ToastViewport, { type ToastItem } from '@/components/ToastViewport'
+import DocumentSidebar from '@/components/DocumentSidebar'
 
 interface Document {
   id: string
@@ -22,18 +18,17 @@ interface Document {
   summary?: string
 }
 
-interface Toast {
-  id: number
-  message: string
-  type: 'success' | 'error' | 'warning'
+interface Message {
+  role: 'user' | 'assistant'
+  content: string
+  sources?: { content: string; document_id: string; similarity?: number | null }[]
+  rating?: 1 | -1
 }
+
 
 type ApiResponse<T> =
   | { success: true; data: T }
   | { success: false; error: string; code: string }
-
-// "(Chunk 3)" becomes a #cite-3 link so it can be rendered as a clickable pill.
-const linkCitations = (text: string) => text.replace(/\bChunk (\d+)/g, '[Chunk $1](#cite-$1)')
 
 const WELCOME_MESSAGE: Message = {
   role: 'assistant',
@@ -65,7 +60,7 @@ export default function Home() {
   const [expandedSource, setExpandedSource] = useState<number | null>(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [toasts, setToasts] = useState<Toast[]>([])
+  const [toasts, setToasts] = useState<ToastItem[]>([])
   const toastId = useRef(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
@@ -78,7 +73,7 @@ export default function Home() {
     ? HANDBOOK_QUESTIONS
     : EXAMPLE_QUESTIONS
 
-  const showToast = (message: string, type: Toast['type'] = 'success', duration = 3000) => {
+  const showToast = (message: string, type: ToastItem['type'] = 'success', duration = 3000) => {
     const id = toastId.current++
     setToasts(prev => [...prev, { id, message, type }])
     if (duration > 0) {
@@ -319,7 +314,6 @@ export default function Home() {
   const handleExportChat = () => {
     if (messages.length <= 1) return
 
-    // eslint-disable-next-line react-hooks/purity
     const timestamp = Date.now()
     const lines: string[] = []
     lines.push('AskMyDocs - Chat Export')
@@ -491,17 +485,6 @@ export default function Home() {
     }
   }
 
-  const getFileIcon = (name: string) => {
-    if (name.endsWith('.pdf') || name.endsWith('.txt')) return '📄'
-    if (name.endsWith('.md')) return '📝'
-    return '📃'
-  }
-
-  const toastStyles = {
-    success: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
-    error: 'bg-red-500/10 border-red-500/30 text-red-400',
-    warning: 'bg-amber-500/10 border-amber-500/30 text-amber-400',
-  }
 
   return (
     <div className="app-shell flex h-screen bg-[#0a0a0f] text-slate-100 font-sans overflow-hidden">
@@ -509,191 +492,21 @@ export default function Home() {
       <div className="ambient-orb ambient-orb-1" />
       <div className="ambient-orb ambient-orb-2" />
 
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full">
-        {toasts.map(toast => (
-          <div
-            key={toast.id}
-            className={`flex items-start justify-between gap-3 px-4 py-3 rounded-xl border text-xs tracking-wide transition-all ${toastStyles[toast.type]}`}
-          >
-            <span>{toast.message}</span>
-            <button
-              onClick={() => dismissToast(toast.id)}
-              className="opacity-60 hover:opacity-100 text-sm leading-none flex-shrink-0 mt-0.5"
-            >
-              ✕
-            </button>
-          </div>
-        ))}
-      </div>
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
 
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 z-20 md:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <aside className={`
-        fixed md:relative z-30 md:z-auto
-        w-72 h-full
-        app-sidebar glass-card border-r border-slate-800/40
-        flex flex-col
-        transition-transform duration-300
-        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-      `}>
-
-        <div className="p-5 border-b border-slate-800/40">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="app-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 5.5h8.5L18 9v9.5H6z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M14 5.5V9h4M9 12h6M9 15h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></span>
-              <span className="text-sm font-semibold tracking-tight text-white">AskMyDocs</span>
-            </div>
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="md:hidden text-slate-500 hover:text-white text-lg leading-none"
-            >
-              ✕
-            </button>
-          </div>
-          <p className="brand-caption text-[11px] text-slate-500 mt-1 tracking-wider">Your documents, with receipts.</p>
-          <div className="flex items-center gap-1.5 mt-2">
-            <span className="text-[11px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full tracking-wider">
-              Hybrid Search
-            </span>
-          </div>
-        </div>
-
-        <div className="p-4 border-b border-slate-800/40">
-          <label className={`upload-button w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer border ${
-            uploading
-              ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed'
-              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
-          }`}>
-            {uploading ? (
-              <div className="flex flex-col items-center gap-1 py-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 border border-slate-500 border-t-transparent rounded-full animate-spin" />
-                  <span>Processing...</span>
-                </div>
-                {uploadProgress && (
-                  <span className="text-[11px] text-slate-400 tracking-wider normal-case">
-                    {uploadProgress}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <>
-                <span className="text-base leading-none">+</span>
-                Upload Document
-              </>
-            )}
-            <input
-              type="file"
-              className="hidden"
-              accept=".txt,.pdf,.md"
-              disabled={uploading}
-              onChange={handleUpload}
-            />
-          </label>
-
-          {!uploading && (
-            <p className="text-[11px] text-slate-500 text-center mt-2 tracking-wider">
-              TXT · PDF · MD · Max 5MB
-            </p>
-          )}
-
-          {!uploading && documents.length === 0 && (
-            <button
-              type="button"
-              onClick={handleTrySample}
-              className="w-full mt-3 py-2 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 transition-colors"
-            >
-              Try the sample
-            </button>
-          )}
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-2">
-          <div className="flex items-center justify-between mb-3">
-            <p className="doc-list-heading text-[11px] font-semibold text-slate-400 uppercase tracking-widest">
-              Documents ({documents.length})
-            </p>
-            {documents.length > 0 && (
-              <button
-                onClick={handleClearAll}
-                className="text-[11px] uppercase tracking-wider text-slate-400 hover:text-red-400 transition-colors"
-              >
-                Clear All
-              </button>
-            )}
-          </div>
-
-          {documents.length === 0 && (
-            <div className="text-center py-8">
-              <p className="text-xs text-slate-400">No documents yet.</p>
-              <p className="text-xs text-slate-500 mt-1">Upload a .txt, .md or .pdf to begin.</p>
-            </div>
-          )}
-
-          {documents.map(doc => (
-            <div
-              key={doc.id}
-              className={`app-doc-card flex items-center gap-3 p-3 rounded-lg border transition-all group cursor-pointer ${
-                selectedDocIds.includes(doc.id)
-                  ? 'bg-emerald-500/10 border-emerald-500/30'
-                  : 'bg-slate-900/40 border-slate-800/40 hover:border-slate-700/60'
-              }`}
-              onClick={() => toggleDocSelection(doc.id)}
-            >
-              <div className={`w-3.5 h-3.5 rounded border flex-shrink-0 flex items-center justify-center transition-all ${
-                selectedDocIds.includes(doc.id)
-                  ? 'bg-emerald-500 border-emerald-500'
-                  : 'border-slate-600'
-              }`}>
-                {selectedDocIds.includes(doc.id) && (
-                  <svg className="w-2 h-2 text-black" fill="currentColor" viewBox="0 0 12 12">
-                    <path d="M10 3L5 8.5 2 5.5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round"/>
-                  </svg>
-                )}
-              </div>
-
-              <div className="flex flex-col flex-1 min-w-0">
-                <span className="text-xs text-slate-300 truncate group-hover:text-white transition-colors">
-                  {getFileIcon(doc.name)} {doc.name}
-                </span>
-                {doc.word_count && doc.chunk_count ? (
-                  <span className="text-[11px] text-slate-400 mt-0.5">
-                    {doc.word_count.toLocaleString()} words · {doc.chunk_count} chunks
-                  </span>
-                ) : doc.chunk_count !== undefined ? (
-                  <span className="text-[11px] text-slate-400 mt-0.5">
-                    {doc.chunk_count} chunks indexed
-                  </span>
-                ) : null}
-                {doc.summary && (
-                  <span className="text-[11px] text-slate-500 mt-1 leading-relaxed line-clamp-2">
-                    {doc.summary}
-                  </span>
-                )}
-              </div>
-
-              <button
-                onClick={e => { e.stopPropagation(); handleDeleteDocument(doc.id) }}
-                aria-label="Delete document"
-                className="opacity-100 md:opacity-0 md:group-hover:opacity-100 text-slate-400 hover:text-red-400 transition-all text-xs leading-none"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <div className="p-4 border-t border-slate-800/40">
-          <p className="text-[11px] text-slate-400 text-center">
-            {selectedDocIds.length} of {documents.length} selected
-          </p>
-        </div>
-      </aside>
+      <DocumentSidebar
+        sidebarOpen={sidebarOpen}
+        documents={documents}
+        selectedDocIds={selectedDocIds}
+        uploading={uploading}
+        uploadProgress={uploadProgress}
+        onClose={() => setSidebarOpen(false)}
+        onUpload={handleUpload}
+        onTrySample={handleTrySample}
+        onClearAll={handleClearAll}
+        onToggleDocSelection={toggleDocSelection}
+        onDeleteDocument={handleDeleteDocument}
+      />
 
       <main className="flex-1 flex flex-col h-full overflow-hidden relative z-10">
 
@@ -756,6 +569,7 @@ export default function Home() {
             >
               GitHub
             </a>
+            <AccountControl />
           </div>
         </header>
 
@@ -811,27 +625,7 @@ export default function Home() {
                       : 'app-message glass-card border border-slate-800/60 text-slate-300 w-full relative z-10'
                   }`}>
                     {msg.role === 'assistant' ? (
-                      <div className="markdown-body [&_p]:mb-3 [&_p:last-child]:mb-0 [&_strong]:text-slate-100 [&_strong]:font-semibold [&_em]:text-slate-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_li]:mb-1 [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-[13px] [&_code]:text-emerald-300 [&_pre]:bg-slate-950 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:mb-3 [&_a]:text-emerald-400 [&_a]:underline [&_h1]:text-base [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mb-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-700 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400 [&_blockquote]:italic">
-                        <ReactMarkdown
-                          components={{
-                            a: ({ href, children }) => {
-                              const m = href?.match(/^#cite-(\d+)$/)
-                              if (!m) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => openCitation(i, Number(m[1]))}
-                                  className="mx-0.5 px-1.5 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium text-emerald-300 no-underline hover:bg-emerald-500/20 transition-colors"
-                                >
-                                  {children}
-                                </button>
-                              )
-                            },
-                          }}
-                        >
-                          {linkCitations(msg.content)}
-                        </ReactMarkdown>
-                      </div>
+                      <AssistantMessageContent content={msg.content} messageIndex={i} onOpenCitation={openCitation} />
                     ) : (
                       <p className="whitespace-pre-wrap">{msg.content}</p>
                     )}

@@ -222,3 +222,28 @@ CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at);
 ALTER TABLE feedback ENABLE ROW LEVEL SECURITY;
 GRANT ALL ON TABLE feedback TO service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+-- 11. Atomically link a browser's guest data to a verified account scope.
+-- The API verifies the Supabase auth cookie before calling this function.
+-- Restrict execution to service_role; never grant it to browser roles.
+CREATE OR REPLACE FUNCTION public.claim_guest_session(
+  p_guest_session_id text,
+  p_account_scope text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF p_guest_session_id !~ '^[0-9a-fA-F-]{36}$'
+     OR p_account_scope !~ '^account:[0-9a-fA-F-]{36}$' THEN
+    RAISE EXCEPTION 'invalid owner scope';
+  END IF;
+
+  UPDATE chunks SET session_id = p_account_scope WHERE session_id = p_guest_session_id;
+  UPDATE documents SET session_id = p_account_scope WHERE session_id = p_guest_session_id;
+  UPDATE feedback SET session_id = p_account_scope WHERE session_id = p_guest_session_id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.claim_guest_session(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_guest_session(text, text) TO service_role;

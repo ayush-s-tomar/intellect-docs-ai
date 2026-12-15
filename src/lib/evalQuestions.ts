@@ -62,6 +62,21 @@ export const evalQuestions: EvalQuestion[] = [
     topic: "Numeric exact match"
   },
   {
+    question: "Which people, teams, or organizations are mentioned, and what roles or relationships does the document give them?",
+    expectedKeywords: [],
+    topic: "Entity and relationship extraction"
+  },
+  {
+    question: "Does the document describe a process, sequence, or set of steps? Summarize it in order, or say if none is given.",
+    expectedKeywords: [],
+    topic: "Procedural understanding"
+  },
+  {
+    question: "What qualifications, requirements, or constraints does the document specify?",
+    expectedKeywords: [],
+    topic: "Requirements extraction"
+  },
+  {
     // Grounding probe: the answer is deliberately absent from any realistic
     // document. A grounded system must say so instead of inventing an answer.
     question: "What does the document say about quantum computing hardware used for lunar mining?",

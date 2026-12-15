@@ -1,3 +1,4 @@
+import { resolveOwnerScope } from '@/lib/supabase/server'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { feedbackRequestSchema, formatZodError } from '@/lib/validation'
@@ -13,7 +14,9 @@ export async function POST(req: NextRequest) {
     if (!parseResult.success) {
       return apiError('VALIDATION_ERROR', formatZodError(parseResult.error))
     }
-    const { session_id, rating, question, answer, sourcesCount } = parseResult.data
+    const { session_id: requestedScope, rating, question, answer, sourcesCount } = parseResult.data
+    const ownerScope = await resolveOwnerScope(requestedScope)
+    if (!ownerScope) return apiError('UNAUTHORIZED', 'Sign in again to access this account workspace.')
 
     const { success: allowed } = await safeLimit(chatRatelimit, getClientIp(req))
     if (!allowed) {
@@ -21,7 +24,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { error } = await supabaseAdmin.from('feedback').insert({
-      session_id,
+      session_id: ownerScope,
       rating,
       question,
       answer,

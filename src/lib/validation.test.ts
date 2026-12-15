@@ -133,6 +133,13 @@ describe('session and document id schemas', () => {
     expect(uploadFieldsSchema.safeParse({ session_id: '' }).success).toBe(false)
   })
 
+  it('accepts a well-formed account scope and rejects malformed account scopes', () => {
+    const accountScope = `account:${SESSION}`
+    expect(documentsQuerySchema.safeParse({ session_id: accountScope }).success).toBe(true)
+    expect(uploadFieldsSchema.safeParse({ session_id: accountScope }).success).toBe(true)
+    expect(documentsQuerySchema.safeParse({ session_id: 'account:not-a-uuid' }).success).toBe(false)
+  })
+
   it('documentsDeleteSchema accepts digit-only ids and rejects anything else', () => {
     expect(documentsDeleteSchema.safeParse({ id: '42' }).success).toBe(true)
     expect(documentsDeleteSchema.safeParse({ id: 'abc' }).success).toBe(false)

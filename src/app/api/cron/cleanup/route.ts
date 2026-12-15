@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
       .from('feedback')
       .delete()
       .lt('created_at', feedbackCutoff)
+      .not('session_id', 'like', 'account:%')
       .select('id')
 
     if (feedbackError) {
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
       .from('documents')
       .select('id')
       .lt('created_at', cutoff)
+      .not('session_id', 'like', 'account:%')
       .limit(BATCH)
 
     if (selectError) {

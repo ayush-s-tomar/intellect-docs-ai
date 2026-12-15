@@ -1,3 +1,4 @@
+import { resolveOwnerScope } from '@/lib/supabase/server'
 import { NextRequest } from 'next/server'
 import { evalRequestSchema, formatZodError } from '@/lib/validation'
 import { apiSuccess, apiError, handleApiError } from '@/lib/api-response'
@@ -19,7 +20,9 @@ export async function POST(req: NextRequest) {
     if (!parseResult.success) {
       return apiError('VALIDATION_ERROR', formatZodError(parseResult.error))
     }
-    const { session_id, document_id } = parseResult.data
+    const { session_id: requestedScope, document_id } = parseResult.data
+    const ownerScope = await resolveOwnerScope(requestedScope)
+    if (!ownerScope) return apiError('UNAUTHORIZED', 'Sign in again to access this account workspace.')
 
     const docId = parseInt(document_id, 10)
     if (isNaN(docId)) {
@@ -38,7 +41,7 @@ export async function POST(req: NextRequest) {
       const params = {
         queryEmbedding,
         matchCount: RETRIEVAL.MATCH_COUNT,
-        sessionId: session_id,
+        sessionId: ownerScope,
         docIds: [docId],
       }
       const [hybrid, vector] = await Promise.all([

@@ -1,6 +1,7 @@
+import { resolveOwnerScope } from '@/lib/supabase/server'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { documentsQuerySchema, documentsDeleteSchema } from '@/lib/validation'
+import { documentsDeleteSchema } from '@/lib/validation'
 import { apiSuccess, apiError, handleApiError } from '@/lib/api-response'
 import { logger } from '@/lib/logger'
 
@@ -8,15 +9,13 @@ export async function GET(req: NextRequest) {
   try {
     const sessionId = req.headers.get('x-session-id')
 
-    const parseResult = documentsQuerySchema.safeParse({ session_id: sessionId })
-    if (!parseResult.success) {
-      return apiSuccess([])
-    }
+    const ownerScope = await resolveOwnerScope(sessionId)
+    if (!ownerScope) return apiSuccess([])
 
     const { data, error } = await supabaseAdmin
       .from('documents')
       .select('id, name, created_at, summary, chunks(count)')
-      .eq('session_id', parseResult.data.session_id)
+      .eq('session_id', ownerScope)
       .order('created_at', { ascending: false })
 
     if (error) {
@@ -44,17 +43,15 @@ export async function DELETE(req: NextRequest) {
     const sessionId = req.headers.get('x-session-id')
     const rawBody = await req.json()
 
-    const sessionResult = documentsQuerySchema.safeParse({ session_id: sessionId })
-    if (!sessionResult.success) {
-      return apiError('VALIDATION_ERROR', 'A valid session_id is required')
-    }
+    const ownerScope = await resolveOwnerScope(sessionId)
+    if (!ownerScope) return apiError('UNAUTHORIZED', 'Sign in again to access this account workspace.')
 
     const bodyResult = documentsDeleteSchema.safeParse(rawBody)
     if (!bodyResult.success) {
       return apiError('VALIDATION_ERROR', 'A valid document id is required')
     }
 
-    const session = sessionResult.data.session_id
+    const session = ownerScope
     const documentId = bodyResult.data.id
 
     // Ownership check first: only a document in the caller's session can be

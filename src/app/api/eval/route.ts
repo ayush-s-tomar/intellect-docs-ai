@@ -1,6 +1,8 @@
+import { resolveOwnerScope } from '@/lib/supabase/server'
 import { NextRequest } from 'next/server'
 import Groq from 'groq-sdk'
-import { automatedEvalQuestions, type DeterministicCheck } from '@/lib/evalQuestions'
+import { automatedEvalQuestions } from '@/lib/evalQuestions'
+import { runAnswerCheck, checkCitationRanges } from '@/lib/evalChecks'
 import { evalRequestSchema, formatZodError } from '@/lib/validation'
 import { env } from '@/lib/env'
 import { apiSuccess, apiError, handleApiError, ApiHandledError } from '@/lib/api-response'
@@ -29,20 +31,7 @@ const JUDGE_TOKEN_BUDGETS = [600, 1200]
 const MAX_RATE_LIMIT_RETRIES = 6
 const MAX_WAIT_MS = 60_000
 
-const NOT_FOUND_PHRASES = [
-  'not found in document',
-  'not found in the document',
-  'does not mention',
-  "doesn't mention",
-  'not mentioned',
-  'no information',
-  'does not contain',
-  'not in the document',
-]
-
-type CheckResult = 'PASS' | 'FAIL' | 'N/A'
-
-interface EvalRow {
+type EvalRow = {
   topic: string
   question: string
   answer: string
@@ -50,7 +39,8 @@ interface EvalRow {
   reason: string
   avgSimilarity: number
   chunksRetrieved: number
-  check: CheckResult
+  check: 'PASS' | 'FAIL' | 'N/A'
+  citationCheck: 'PASS' | 'FAIL' | 'N/A'
 }
 
 function sleep(ms: number) {
@@ -100,20 +90,6 @@ async function withRateLimitRetry<T>(label: string, fn: () => Promise<T>): Promi
       await sleep(waitMs)
     }
   }
-}
-
-// Deterministic checks: no LLM involved. Open-ended questions with neither
-// keywords nor a check report N/A instead of a fake PASS.
-function runCheck(answer: string, check: DeterministicCheck | undefined, keywords: string[]): CheckResult {
-  const lower = answer.toLowerCase()
-  const outcomes: boolean[] = []
-
-  if (keywords.length > 0) outcomes.push(keywords.some(kw => lower.includes(kw.toLowerCase())))
-  if (check === 'contains_number') outcomes.push(/\d/.test(answer))
-  if (check === 'not_found') outcomes.push(NOT_FOUND_PHRASES.some(p => lower.includes(p)))
-
-  if (outcomes.length === 0) return 'N/A'
-  return outcomes.every(Boolean) ? 'PASS' : 'FAIL'
 }
 
 async function generateAnswer(
@@ -263,7 +239,9 @@ export async function POST(req: NextRequest) {
     if (!parseResult.success) {
       return apiError('VALIDATION_ERROR', formatZodError(parseResult.error))
     }
-    const { session_id, document_id } = parseResult.data
+    const { session_id: requestedScope, document_id } = parseResult.data
+    const ownerScope = await resolveOwnerScope(requestedScope)
+    if (!ownerScope) return apiError('UNAUTHORIZED', 'Sign in again to access this account workspace.')
 
     const docId = parseInt(document_id, 10)
     if (isNaN(docId)) {
@@ -291,7 +269,7 @@ export async function POST(req: NextRequest) {
       queryText: evalQ.question,
       queryEmbedding,
       matchCount: RETRIEVAL.MATCH_COUNT,
-      sessionId: session_id,
+      sessionId: ownerScope,
       docIds: [docId],
     })
 
@@ -329,7 +307,8 @@ export async function POST(req: NextRequest) {
       reason,
       avgSimilarity,
       chunksRetrieved: finalChunks.length,
-      check: runCheck(answer, evalQ.check, evalQ.expectedKeywords),
+      check: runAnswerCheck(answer, evalQ.check, evalQ.expectedKeywords),
+      citationCheck: checkCitationRanges(answer, finalChunks.length),
     }
 
     return apiSuccess({ row, total: automatedEvalQuestions.length })

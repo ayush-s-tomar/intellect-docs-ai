@@ -1,3 +1,4 @@
+import { resolveOwnerScope } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import Groq from 'groq-sdk'
 import { embedQuery } from '@/lib/embeddings'
@@ -22,7 +23,9 @@ export async function POST(req: NextRequest) {
     if (!parseResult.success) {
       return apiError('VALIDATION_ERROR', formatZodError(parseResult.error))
     }
-    const { messages, selectedDocIds, session_id } = parseResult.data
+    const { messages, selectedDocIds, session_id: requestedScope } = parseResult.data
+    const ownerScope = await resolveOwnerScope(requestedScope)
+    if (!ownerScope) return apiError('UNAUTHORIZED', 'Sign in again to access this account workspace.')
     const userQuery = messages[messages.length - 1].content
 
     // x-forwarded-for can hold a comma-separated chain; the first entry is the client.
@@ -53,7 +56,7 @@ export async function POST(req: NextRequest) {
       queryText: userQuery,
       queryEmbedding,
       matchCount: RETRIEVAL.MATCH_COUNT,
-      sessionId: session_id,
+      sessionId: ownerScope,
       docIds,
     })
 

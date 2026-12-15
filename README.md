@@ -41,8 +41,8 @@ Every answer is generated only from your document, cites the chunks it used, and
 | **Retrieval** | Hybrid: pgvector cosine + Postgres full-text, fused with Reciprocal Rank Fusion |
 | **Answering** | Groq `openai/gpt-oss-20b`, streamed, citing `(Chunk N)` |
 | **Quality** | Built-in eval: LLM judge plus deterministic checks, reported honestly |
-| **Engineering** | 55 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
-| **Isolation** | Anonymous, session-scoped, no signup |
+| **Engineering** | 63 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
+| **Isolation** | Guest sessions plus optional email-link accounts; account scopes are verified server-side |
 
 ## Contents
 
@@ -59,7 +59,7 @@ Most "chat with your PDF" demos either hallucinate past the source or hide why a
 - Source cards for every answer, with real cosine similarity
 - Multi-turn follow-ups (the last 6 messages resolve references such as "it")
 - One-click sample document, example-question chips, chat export, document delete, and an eval dashboard at `/eval`
-- Anonymous, session-scoped isolation with no signup
+- Guest workspaces need no signup; optional Supabase email-link accounts persist documents across devices
 
 ## Tech stack
 
@@ -134,12 +134,12 @@ flowchart LR
 
 ## RAG quality evaluation
 
-`/eval` runs 8 automated questions against one selected document, one request per question, so a dropped connection loses one question and not the whole run. An LLM judge scores each answer 0 to 10, and deterministic checks run without any LLM:
+`/eval` runs 11 generic automated questions against one selected document, one request per question, so a dropped connection loses one question and not the whole run. An LLM judge scores each answer 0 to 10, and deterministic checks run without any LLM:
 
 - `contains_number`: the answer must contain a digit
 - `not_found`: for a deliberate grounding probe whose correct answer is "not found"
 
-Open-ended questions report `n/a` rather than a fake pass.
+Open-ended questions report `n/a` rather than a fake pass. A separate deterministic citation check flags explicit `(Chunk N)` references that point outside the retrieved chunk range; this validates range only, not whether a citation semantically supports its claim.
 
 **Measured runs (Oct 2026, one 6-week CAT study guide, re-uploaded between runs):**
 
@@ -169,7 +169,7 @@ Runs vary by about a point with no code change (runs 1 and 2), so treat the over
 
 **Note on the exact-term question.** It originally asked for "names, products, or proper nouns". On a study guide the model answered "Not found" every time, although the judge saw acronyms like CAT, VARC and DILR in the context. That is a question-design problem, not retrieval, so it was reworded to "specific terms, acronyms, section names or exam names", and it then scored 8, then 10. The earlier 0s (old wording, runs 1 to 4) are reported here, not hidden.
 
-**How to read these numbers.** They are a self-graded regression signal, not a benchmark: the same Groq model family answers and judges, the set is 8 questions on one document, and the digit check cannot tell real quantities from section numbers. Aggregate questions ("list every name") are also a structural limit of top-5 chunk retrieval. The live `/eval` dashboard is the source of truth.
+**How to read these numbers.** They are historical runs from the earlier 8-question set, not a result for the current 11-question set. They are a self-graded regression signal, not a benchmark: the same Groq model family answers and judges, the set is one document, and the digit check cannot tell real quantities from section numbers. Aggregate questions ("list every name") are also a structural limit of top-5 chunk retrieval. The live `/eval` dashboard is the source of truth.
 
 ## Retrieval check (no LLM)
 
@@ -194,24 +194,24 @@ Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 
 - **Fail open.** If Redis is unreachable, the limiter logs and allows the request.
 - **Daily provider cap.** When Groq's free daily token limit is reached, chat and eval say so plainly instead of failing with a generic error.
 - **Keep-alives.** `/api/health` is pinged by a scheduled GitHub Actions job to keep the Supabase free tier from pausing, and a second job pings Upstash Redis twice a week. GitHub disables scheduled workflows after 60 days without repository activity, so any commit re-arms them.
-- **CI.** Every push runs the 55 unit tests, ESLint, `tsc --noEmit`, a high-severity dependency audit and a production build.
+- **CI.** Every push runs the 63 unit tests, ESLint, `tsc --noEmit`, a high-severity dependency audit and a production build.
 - **Structured logging.** API routes log JSON including the model `finish_reason`, which is how the silent empty-answer bug was found.
 - **Dependencies.** The dependency tree was refreshed to patched Next.js and Zod releases; CI runs `npm audit --audit-level=high` to catch future high-severity advisories.
 
 ## Session isolation
 
-On first visit the browser generates a `crypto.randomUUID()` and stores it in `localStorage`. Every upload, fetch, delete and search is scoped server-side by that id, so one visitor never sees another's documents.
+In guest mode, the browser generates a `crypto.randomUUID()` and stores it in `localStorage`. With optional email-link sign-in configured, the server verifies the Supabase cookie and derives an `account:<user UUID>` scope; the client cannot authorize an account by supplying that value. When a guest signs in, its guest documents, chunks and feedback are atomically moved to the account scope. Every read, upload, delete and search is scoped to the resolved owner.
 
 This is a deliberate lightweight-auth tradeoff, with consequences worth stating:
 
 - **The session id is a bearer token.** Anyone holding it can read and delete that session's documents. It is a random UUID, but it is not real authentication.
 - **It is sent in an `x-session-id` header**, not the URL, so it does not appear in access logs or browser history. It still lives in `localStorage`, so it is exposed to any script running on the page.
 
-Clearing browser data, or switching browser or device, starts a new empty session. Optional accounts are on the roadmap.
+Guest data is a bearer session and expires after 14 days. Account-scoped documents and feedback are excluded from that guest cleanup and persist until explicitly deleted; clearing browser data does not remove the account data. Accounts remain optional, so deployments without the public Supabase publishable key continue in guest mode.
 
 ## Database schema
 
-`supabase/schema.sql` is idempotent and recreates everything on a fresh project: the pgvector extension, tables, session columns, RLS, the generated `tsvector` column and GIN index, the `hybrid_search_chunks` and `match_chunks` functions with a pinned `search_path`, and the service-role grants. There is deliberately no ANN index: every query is filtered to one session and the selected documents first, so an exact scan over that small set is fast and gives exact recall. pgvector is installed in the `public` schema, which is Supabase's default and the one remaining linter warning.
+`supabase/schema.sql` is idempotent and recreates the database objects on a fresh project: pgvector, tables, session columns, RLS, generated `tsvector` and GIN index, hybrid/vector search functions, the transactional `claim_guest_session` function restricted to `service_role`, and grants. There is deliberately no ANN index: every query is filtered to one session and the selected documents first, so an exact scan over that small set is fast and gives exact recall. pgvector is installed in the `public` schema, which is Supabase's default and the one remaining linter warning.
 
 ## Project structure
 
@@ -222,10 +222,11 @@ Clearing browser data, or switching browser or device, starts a new empty sessio
   keepalive-redis.yml    pings Upstash
 src/
   app/
-    page.tsx             main UI
+    page.tsx             workspace UI (components extracted to src/components)
     eval/page.tsx        eval dashboard (one question per request)
     eval/retrieval/page.tsx  LLM-free retrieval check
     api/{chat,upload,documents,eval,health}/route.ts
+  components/            account control, assistant renderer, toast viewport
   hooks/useSessionId.ts
   lib/
     chunker.ts           sentence-aware chunking (+ tests)
@@ -245,7 +246,7 @@ supabase/schema.sql
 
 ## Run locally
 
-Requires Node 20+, a Supabase project, and Groq, Cohere and Upstash accounts (all have free tiers).
+Requires Node 20+, a Supabase project, and Groq, Cohere and Upstash accounts (all have free tiers). Authentication is optional; omit its publishable key to keep guest-only mode.
 
 ```bash
 git clone https://github.com/ayush-s-tomar/intellect-docs-ai.git
@@ -261,32 +262,41 @@ GROQ_API_KEY=your_groq_key
 COHERE_API_KEY=your_cohere_key
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
 SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+# Optional: enables email magic-link accounts
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 UPSTASH_REDIS_REST_URL=your_upstash_rest_url
 UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
 ```
 
-3. Start the app and run the checks:
+3. For optional authentication, open Supabase **Authentication → Providers → Email** and enable email sign-in. Set the Supabase Site URL to your app origin and add these **Redirect URLs**:
+   - `http://localhost:3000/auth/callback`
+   - `https://your-production-host/auth/callback`
+
+   The browser sends a magic link; clicking it exchanges the code at `/auth/callback`. Only the public publishable key belongs in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Keep `SUPABASE_SERVICE_ROLE_KEY` server-only. To enable auth on an existing project, run the updated `supabase/schema.sql` in the SQL editor so the restricted claim function is created. Account data is retained until deleted; guest documents expire after 14 days.
+
+4. Start the app and run the checks:
 
 ```bash
 npm run dev      # http://localhost:3000
-npm test         # 55 unit tests
+npm test         # 63 unit tests
 npm run lint
 npx tsc --noEmit
 npm audit --audit-level=high
+npm run build
 ```
 
 `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be exposed to the browser, and it must be the **service_role** key, not the anon key. `NEXT_PUBLIC_SUPABASE_URL` is just the project URL, not a secret.
 
 ## Deployment
 
-Deployed on Vercel. Set the six environment variables above in the project settings. For the Supabase keep-alive, add a repository secret `APP_HEALTH_URL` pointing at `/api/health`, and add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as repository secrets for the Redis keep-alive.
+Deployed on Vercel. Set the required environment variables above in the project settings. For optional account mode, also set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, enable Supabase Email auth, and add the production `/auth/callback` URL to Supabase Redirect URLs. For the Supabase keep-alive, add a repository secret `APP_HEALTH_URL` pointing at `/api/health`, and add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as repository secrets for the Redis keep-alive.
 
 ## Known limitations
 
 - Aggregate questions ("list every name in the document") need more than top-5 chunk retrieval can provide.
-- The eval is small (8 questions, one document) and self-graded, and its scores vary by about a point between runs.
+- The eval is still self-graded and run against one document at a time; scores vary by about a point between runs. Citation range checks do not verify semantic support.
 - The free Groq tier caps usage at a daily token limit; each eval run uses a large share of it, so the demo can be unavailable until the next day.
-- Session ids are bearer tokens, not authentication. Documents are deleted automatically after 14 days.
+- Guest session ids are bearer tokens, not authentication; guest documents expire after 14 days. Optional account scopes require a verified Supabase cookie and persist until deletion.
 - PDF text extraction happens in the browser, so scanned (image-only) PDFs are not supported.
 
 ## Roadmap
@@ -298,7 +308,7 @@ Deployed on Vercel. Set the six environment variables above in the project setti
 - [x] Session id moved from the query string to a request header
 - [x] Expire documents after 14 days (daily cron)
 - [ ] Multi-document Q&A with per-document attribution
-- [ ] Optional accounts so documents persist across devices
+- [x] Optional email-link accounts so documents persist across devices
 
 ## License
 

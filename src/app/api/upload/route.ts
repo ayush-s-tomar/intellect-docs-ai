@@ -1,3 +1,4 @@
+import { resolveOwnerScope } from '@/lib/supabase/server'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { embedBatch } from '@/lib/embeddings'
@@ -57,7 +58,9 @@ export async function POST(req: NextRequest) {
     if (!parseResult.success) {
       return apiError('VALIDATION_ERROR', 'No session ID provided')
     }
-    const { session_id: sessionId } = parseResult.data
+    const ownerScope = await resolveOwnerScope(parseResult.data.session_id)
+    if (!ownerScope) return apiError('UNAUTHORIZED', 'Sign in again to access this account workspace.')
+    const sessionId = ownerScope
 
     // Fails open if Redis is down (logged inside safeLimit).
     const { success } = await safeLimit(uploadRatelimit, getClientIp(req))

@@ -15,6 +15,7 @@ interface EvalResult {
   avgSimilarity: number
   chunksRetrieved: number
   check: CheckResult
+  citationCheck: CheckResult
 }
 
 type QuestionApiResponse =
@@ -300,7 +301,7 @@ export default function EvalPage() {
                       {r.score === null ? '—' : r.score}<span className="text-sm text-slate-500">/10</span>
                     </p>
                     <p className={`text-[11px] uppercase tracking-wider ${checkColor(r.check)}`}>
-                      check: {r.check.toLowerCase()}
+                      check: {r.check.toLowerCase()} · citations: {r.citationCheck.toLowerCase()}
                     </p>
                   </div>
                 </div>

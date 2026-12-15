@@ -13,6 +13,7 @@ export type ApiError = {
 }
 
 export type ApiErrorCode =
+  | 'UNAUTHORIZED'
   | 'VALIDATION_ERROR'
   | 'RATE_LIMITED'
   | 'NOT_FOUND'
@@ -20,6 +21,7 @@ export type ApiErrorCode =
   | 'INTERNAL_ERROR'
 
 const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
+  UNAUTHORIZED: 401,
   VALIDATION_ERROR: 400,
   RATE_LIMITED: 429,
   NOT_FOUND: 404,
