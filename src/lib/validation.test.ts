@@ -48,6 +48,14 @@ describe('chatRequestSchema', () => {
     expect(result.success).toBe(false)
   })
 
+  it('rejects chat histories larger than 50 messages', () => {
+    const result = chatRequestSchema.safeParse({
+      messages: Array.from({ length: 51 }, () => ({ role: 'user', content: 'Hello' })),
+      session_id: SESSION,
+    })
+    expect(result.success).toBe(false)
+  })
+
   it('rejects a missing session_id', () => {
     const result = chatRequestSchema.safeParse({
       messages: [{ role: 'user', content: 'Hello' }],

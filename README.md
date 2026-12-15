@@ -41,7 +41,7 @@ Every answer is generated only from your document, cites the chunks it used, and
 | **Retrieval** | Hybrid: pgvector cosine + Postgres full-text, fused with Reciprocal Rank Fusion |
 | **Answering** | Groq `openai/gpt-oss-20b`, streamed, citing `(Chunk N)` |
 | **Quality** | Built-in eval: LLM judge plus deterministic checks, reported honestly |
-| **Engineering** | 45 unit tests, CI on every push, input validation, RLS, rate limiting, clean production audit |
+| **Engineering** | 55 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
 | **Isolation** | Anonymous, session-scoped, no signup |
 
 ## Contents
@@ -194,9 +194,9 @@ Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 
 - **Fail open.** If Redis is unreachable, the limiter logs and allows the request.
 - **Daily provider cap.** When Groq's free daily token limit is reached, chat and eval say so plainly instead of failing with a generic error.
 - **Keep-alives.** `/api/health` is pinged by a scheduled GitHub Actions job to keep the Supabase free tier from pausing, and a second job pings Upstash Redis twice a week. GitHub disables scheduled workflows after 60 days without repository activity, so any commit re-arms them.
-- **CI.** Every push runs the 45 unit tests, ESLint, `tsc --noEmit` and a production build.
+- **CI.** Every push runs the 55 unit tests, ESLint, `tsc --noEmit`, a high-severity dependency audit and a production build.
 - **Structured logging.** API routes log JSON including the model `finish_reason`, which is how the silent empty-answer bug was found.
-- **Dependencies.** `npm audit --omit=dev` reports 0 vulnerabilities (Oct 2026). The remaining findings are in dev-only lint tooling and do not ship.
+- **Dependencies.** The dependency tree was refreshed to patched Next.js and Zod releases; CI runs `npm audit --audit-level=high` to catch future high-severity advisories.
 
 ## Session isolation
 
@@ -269,9 +269,10 @@ UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
 
 ```bash
 npm run dev      # http://localhost:3000
-npm test         # 45 unit tests
+npm test         # 55 unit tests
 npm run lint
 npx tsc --noEmit
+npm audit --audit-level=high
 ```
 
 `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be exposed to the browser, and it must be the **service_role** key, not the anon key. `NEXT_PUBLIC_SUPABASE_URL` is just the project URL, not a secret.

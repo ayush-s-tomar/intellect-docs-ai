@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0a0a0f;
-  --foreground: #ededed;
+  --background: #090d13;
+  --foreground: #eef2f6;
+  --surface: #101720;
+  --surface-raised: #151f2a;
+  --line: rgba(165, 183, 200, .13);
+  --muted: #8493a3;
+  --accent: #b8f36b;
   color-scheme: dark;
 }
 
@@ -13,68 +18,119 @@
   --font-mono: var(--font-geist-mono);
 }
 
+* { scrollbar-color: rgba(165, 183, 200, .24) transparent; }
+html { background: var(--background); }
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
-  background-image: radial-gradient(circle at 20% 0%, rgba(16,185,129,0.06), transparent 40%);
+  background-image: radial-gradient(ellipse at 78% -12%, rgba(75, 116, 145, .14), transparent 38%),
+    linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px);
+  background-size: auto, 48px 48px, 48px 48px;
+  background-position: center, center top, center top;
+}
+button, a, input { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, label:focus-within {
+  outline: 2px solid var(--accent); outline-offset: 3px;
 }
 
-@keyframes gradient-drift {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33% { transform: translate(4%, -6%) scale(1.05); }
-  66% { transform: translate(-3%, 4%) scale(0.97); }
-}
+.app-shell { background: transparent !important; }
+.eval-page { background: transparent !important; }
+.eval-page h1 { letter-spacing: -.04em; font-weight: 580; }
+.eval-page a { transition: color .2s ease; }
+.eval-page button { transition: color .2s, background .2s, border-color .2s, transform .2s; }
+.eval-page button:hover:not(:disabled) { transform: translateY(-1px); }
+.eval-page select { background-color: #111923 !important; border-color: var(--line) !important; }
+.eval-page table { border-collapse: separate; border-spacing: 0; }
+.eval-page th { color: #91a0ad; }
 
-.ambient-orb {
-  position: fixed;
-  border-radius: 50%;
-  filter: blur(90px);
-  pointer-events: none;
-  z-index: 0;
-  animation: gradient-drift 18s ease-in-out infinite;
+.app-sidebar {
+  background: rgba(11, 16, 23, .93) !important;
+  border-color: var(--line) !important;
+  box-shadow: 14px 0 50px rgba(0,0,0,.14);
+  backdrop-filter: blur(22px);
 }
+.app-brand-mark {
+  width: 31px; height: 31px; display: grid; place-items: center; border-radius: 10px;
+  color: #10170b; background: var(--accent); box-shadow: 0 0 28px rgba(184,243,107,.14);
+}
+.app-brand-mark svg { width: 17px; height: 17px; }
+.app-header {
+  height: 68px !important; background: rgba(9,13,19,.76) !important;
+  border-color: var(--line) !important; backdrop-filter: blur(20px);
+}
+.app-header a, .app-header button { transition: color .2s, background .2s, border-color .2s; }
+.app-workspace { scroll-behavior: smooth; }
+.app-intro {
+  position: relative; overflow: hidden; border-radius: 26px !important;
+  background: linear-gradient(137deg, rgba(19,29,39,.96), rgba(13,20,28,.93)) !important;
+  border: 1px solid rgba(190,211,226,.15) !important;
+  box-shadow: 0 30px 90px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.035);
+  padding: clamp(24px, 5vw, 52px) !important;
+  text-align: left !important;
+}
+.app-intro::before {
+  content: ""; position: absolute; width: 350px; height: 350px; border-radius: 50%;
+  top: -235px; right: -70px; background: rgba(184,243,107,.12); filter: blur(80px); pointer-events: none;
+}
+.app-intro > * { position: relative; }
+.app-intro .intro-kicker {
+  display: inline-flex; align-items: center; gap: 8px; color: var(--accent);
+  font: 600 10px/1 var(--font-geist-mono), monospace; letter-spacing: .15em; text-transform: uppercase;
+  margin-bottom: 20px;
+}
+.app-intro h2 { max-width: 650px; font-size: clamp(30px, 5vw, 52px) !important; line-height: 1.04 !important; letter-spacing: -.055em; font-weight: 560 !important; }
+.app-intro > p { max-width: 570px !important; margin-left: 0 !important; margin-top: 17px !important; color: #9aa8b5 !important; font-size: 15px !important; line-height: 1.75 !important; }
+.app-intro .intro-steps { max-width: 820px; margin-top: 36px !important; gap: 10px !important; }
+.app-intro .intro-steps > div {
+  min-height: 116px; padding: 17px !important; border-radius: 15px !important;
+  background: rgba(255,255,255,.025) !important; border-color: rgba(190,211,226,.12) !important;
+}
+.app-intro .intro-steps p:first-child { color: #e7edf1 !important; font-size: 13px !important; }
+.app-intro .intro-steps p:last-child { color: #81909d !important; font-size: 12px !important; }
+.app-cta {
+  margin-top: 26px !important; padding: 12px 18px !important; border-radius: 10px !important;
+  color: #11170c !important; background: var(--accent) !important; border: 1px solid var(--accent) !important;
+  text-transform: none !important; letter-spacing: 0 !important; font-size: 13px !important;
+  box-shadow: 0 8px 28px rgba(184,243,107,.11);
+}
+.app-cta:hover { background: #cbff8d !important; }
+.app-sidebar .upload-button {
+  min-height: 44px; border-radius: 11px !important; text-transform: none !important;
+  letter-spacing: 0 !important; font-size: 13px !important;
+}
+.app-composer { background: linear-gradient(180deg, rgba(9,13,19,.1), rgba(9,13,19,.95) 22%) !important; border-color: var(--line) !important; }
+.app-composer form { padding: 5px; border-radius: 15px; background: #111923; border: 1px solid rgba(190,211,226,.14); box-shadow: 0 14px 40px rgba(0,0,0,.2); }
+.app-composer input { background: transparent !important; border: 0 !important; box-shadow: none !important; min-height: 48px; }
+.app-composer button[type="submit"] { color: #11170c !important; background: var(--accent) !important; border: 0 !important; border-radius: 10px !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 13px !important; }
+.app-composer button[type="submit"]:hover { background: #cbff8d !important; }
+.app-composer button[type="submit"]:disabled { background: #5b6851 !important; color: #20261a !important; }
+.glass-card { background: rgba(17,25,35,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.app-message { border-radius: 17px !important; border-color: rgba(190,211,226,.12) !important; }
+.app-user-message { background: #1a2631 !important; border-color: rgba(190,211,226,.12) !important; border-radius: 17px 17px 5px 17px !important; }
+.app-source { border-color: rgba(190,211,226,.12) !important; border-radius: 11px !important; }
+.app-doc-card { border-radius: 12px !important; }
+.app-sidebar .brand-caption { color: #82909d !important; letter-spacing: .02em !important; }
+.app-sidebar .doc-list-heading { color: #95a2ae !important; letter-spacing: .12em !important; }
+.app-sidebar label { transition: .2s ease; }
+.app-sidebar label:hover { transform: translateY(-1px); }
+.input-glow:focus { box-shadow: none !important; }
 
-.ambient-orb-1 {
-  top: -10%;
-  left: -5%;
-  width: 40vw;
-  height: 40vw;
-  background: radial-gradient(circle, rgba(16,185,129,0.12) 0%, transparent 70%);
-}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(165,183,200,.2); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(165,183,200,.35); }
+::selection { color: #10170b; background: rgba(184,243,107,.75); }
 
-.ambient-orb-2 {
-  bottom: -15%;
-  right: -10%;
-  width: 45vw;
-  height: 45vw;
-  background: radial-gradient(circle, rgba(56,189,248,0.10) 0%, transparent 70%);
-  animation-delay: -9s;
+@media (max-width: 640px) {
+  body { background-size: auto, 32px 32px, 32px 32px; }
+  .app-header { height: 60px !important; }
+  .app-intro { border-radius: 20px !important; }
+  .app-intro .intro-steps > div { min-height: unset; }
+  .app-composer { padding: 12px !important; }
 }
-
-.glass-card {
-  background: rgba(13, 13, 20, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
-  border-radius: 8px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.35);
-}
-
-/* Focus glow on the chat input */
-.input-glow:focus {
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15), 0 0 20px rgba(16, 185, 129, 0.08);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

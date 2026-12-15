@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
 
     const { data, error } = await supabaseAdmin
       .from('documents')
-      .select('id, name, created_at, summary')
+      .select('id, name, created_at, summary, chunks(count)')
       .eq('session_id', parseResult.data.session_id)
       .order('created_at', { ascending: false })
 
@@ -24,7 +24,14 @@ export async function GET(req: NextRequest) {
       return apiError('UPSTREAM_ERROR', 'Failed to fetch documents')
     }
 
-    const normalized = (data || []).map(doc => ({ ...doc, id: String(doc.id) }))
+    const normalized = (data || []).map(doc => {
+      const { chunks, ...document } = doc
+      return {
+        ...document,
+        id: String(document.id),
+        chunk_count: chunks?.[0]?.count ?? 0,
+      }
+    })
     return apiSuccess(normalized)
 
   } catch (err) {

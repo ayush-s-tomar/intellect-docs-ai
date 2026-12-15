@@ -504,7 +504,7 @@ export default function Home() {
   }
 
   return (
-    <div className="flex h-screen bg-[#0a0a0f] text-slate-100 font-sans overflow-hidden">
+    <div className="app-shell flex h-screen bg-[#0a0a0f] text-slate-100 font-sans overflow-hidden">
 
       <div className="ambient-orb ambient-orb-1" />
       <div className="ambient-orb ambient-orb-2" />
@@ -536,7 +536,7 @@ export default function Home() {
       <aside className={`
         fixed md:relative z-30 md:z-auto
         w-72 h-full
-        glass-card border-r border-slate-800/40
+        app-sidebar glass-card border-r border-slate-800/40
         flex flex-col
         transition-transform duration-300
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
@@ -544,9 +544,9 @@ export default function Home() {
 
         <div className="p-5 border-b border-slate-800/40">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-sm font-bold tracking-widest text-white uppercase">AskMyDocs</span>
+            <div className="flex items-center gap-2.5">
+              <span className="app-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 5.5h8.5L18 9v9.5H6z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M14 5.5V9h4M9 12h6M9 15h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></span>
+              <span className="text-sm font-semibold tracking-tight text-white">AskMyDocs</span>
             </div>
             <button
               onClick={() => setSidebarOpen(false)}
@@ -555,7 +555,7 @@ export default function Home() {
               ✕
             </button>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1 tracking-wider">RAG · Groq · Supabase</p>
+          <p className="brand-caption text-[11px] text-slate-500 mt-1 tracking-wider">Your documents, with receipts.</p>
           <div className="flex items-center gap-1.5 mt-2">
             <span className="text-[11px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full tracking-wider">
               Hybrid Search
@@ -564,7 +564,7 @@ export default function Home() {
         </div>
 
         <div className="p-4 border-b border-slate-800/40">
-          <label className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer border ${
+          <label className={`upload-button w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer border ${
             uploading
               ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed'
               : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
@@ -615,7 +615,7 @@ export default function Home() {
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           <div className="flex items-center justify-between mb-3">
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-widest">
+            <p className="doc-list-heading text-[11px] font-semibold text-slate-400 uppercase tracking-widest">
               Documents ({documents.length})
             </p>
             {documents.length > 0 && (
@@ -638,7 +638,7 @@ export default function Home() {
           {documents.map(doc => (
             <div
               key={doc.id}
-              className={`flex items-center gap-3 p-3 rounded-lg border transition-all group cursor-pointer ${
+              className={`app-doc-card flex items-center gap-3 p-3 rounded-lg border transition-all group cursor-pointer ${
                 selectedDocIds.includes(doc.id)
                   ? 'bg-emerald-500/10 border-emerald-500/30'
                   : 'bg-slate-900/40 border-slate-800/40 hover:border-slate-700/60'
@@ -661,11 +661,15 @@ export default function Home() {
                 <span className="text-xs text-slate-300 truncate group-hover:text-white transition-colors">
                   {getFileIcon(doc.name)} {doc.name}
                 </span>
-                {doc.word_count && (
+                {doc.word_count && doc.chunk_count ? (
                   <span className="text-[11px] text-slate-400 mt-0.5">
                     {doc.word_count.toLocaleString()} words · {doc.chunk_count} chunks
                   </span>
-                )}
+                ) : doc.chunk_count !== undefined ? (
+                  <span className="text-[11px] text-slate-400 mt-0.5">
+                    {doc.chunk_count} chunks indexed
+                  </span>
+                ) : null}
                 {doc.summary && (
                   <span className="text-[11px] text-slate-500 mt-1 leading-relaxed line-clamp-2">
                     {doc.summary}
@@ -693,7 +697,7 @@ export default function Home() {
 
       <main className="flex-1 flex flex-col h-full overflow-hidden relative z-10">
 
-        <header className="h-14 border-b border-slate-800/40 bg-[#0a0a0f]/80 backdrop-blur flex items-center justify-between px-3 sm:px-6 flex-shrink-0">
+        <header className="app-header h-14 border-b border-slate-800/40 bg-[#0a0a0f]/80 backdrop-blur flex items-center justify-between px-3 sm:px-6 flex-shrink-0">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
@@ -755,21 +759,22 @@ export default function Home() {
           </div>
         </header>
 
-        <section className="flex-1 overflow-y-auto px-3 sm:px-6 py-6">
+        <section className="app-workspace flex-1 overflow-y-auto px-3 sm:px-6 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
             {messages.length === 1 && documents.length === 0 && (
-              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-6 sm:px-8 sm:py-8 text-center">
+              <div className="app-intro rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-6 sm:px-8 sm:py-8">
+                <span className="intro-kicker"><span className="w-1.5 h-1.5 rounded-full bg-[#b8f36b]" /> PRIVATE DOCUMENT WORKSPACE</span>
                 <h2 className="text-lg sm:text-xl font-semibold text-white">
-                  Ask your documents. Get answers you can verify.
+                  Ask your documents.<br />Get answers you can verify.
                 </h2>
                 <p className="text-sm text-slate-400 mt-2 max-w-xl mx-auto">
-                  Every answer cites the exact chunks it came from, with real cosine similarity. No signup.
+                  An AI research desk for the files you trust. Every answer is grounded in your documents, with the exact source chunks one click away.
                 </p>
-                <div className="grid sm:grid-cols-3 gap-3 mt-5 text-left">
+                <div className="intro-steps grid sm:grid-cols-3 gap-3 mt-5 text-left">
                   {[
-                    ['1. Add a document', 'Upload a .txt, .md or .pdf, or use the sample.'],
-                    ['2. Ask a question', 'Plain English. Follow-ups remember context.'],
-                    ['3. Check the sources', 'Open any chunk to see the text behind the answer.'],
+                    ['01 / Add a source', 'Drop in a PDF, Markdown, or text file. Or explore with the sample handbook.'],
+                    ['02 / Ask naturally', 'Ask a question in plain English. Follow-ups keep the thread in context.'],
+                    ['03 / Verify the answer', 'Inspect the exact passages and similarity behind every response.'],
                   ].map(([title, body]) => (
                     <div key={title} className="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3">
                       <p className="text-xs font-semibold text-emerald-400">{title}</p>
@@ -781,41 +786,12 @@ export default function Home() {
                   type="button"
                   onClick={handleTrySample}
                   disabled={uploading || !sessionId}
-                  className="mt-5 px-6 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                  className="app-cta mt-5 px-6 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                 >
-                  {uploading ? 'Loading...' : 'Try the sample document'}
+                  {uploading ? 'Preparing your sample…' : 'Explore with the sample'}
+                  {!uploading && <span aria-hidden="true"> &nbsp;→</span>}
                 </button>
-              </div>
-            )}
-
-            {messages.length === 1 && documents.length === 0 && (
-              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-6 sm:px-8 sm:py-8 text-center">
-                <h2 className="text-lg sm:text-xl font-semibold text-white">
-                  Ask your documents. Get answers you can verify.
-                </h2>
-                <p className="text-sm text-slate-400 mt-2 max-w-xl mx-auto">
-                  Every answer cites the exact chunks it came from, with real cosine similarity. No signup.
-                </p>
-                <div className="grid sm:grid-cols-3 gap-3 mt-5 text-left">
-                  {[
-                    ['1. Add a document', 'Upload a .txt, .md or .pdf, or use the sample.'],
-                    ['2. Ask a question', 'Plain English. Follow-ups remember context.'],
-                    ['3. Check the sources', 'Open any chunk to see the text behind the answer.'],
-                  ].map(([title, body]) => (
-                    <div key={title} className="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3">
-                      <p className="text-xs font-semibold text-emerald-400">{title}</p>
-                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">{body}</p>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleTrySample}
-                  disabled={uploading || !sessionId}
-                  className="mt-5 px-6 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-                >
-                  {uploading ? 'Loading...' : 'Try the sample document'}
-                </button>
+                <span className="ml-3 text-xs text-slate-500">No account · private session · files auto-expire</span>
               </div>
             )}
 
@@ -831,8 +807,8 @@ export default function Home() {
 
                   <div className={`px-5 py-4 rounded-xl text-sm leading-relaxed ${
                     msg.role === 'user'
-                      ? 'bg-slate-800 border border-slate-700/50 text-slate-200 inline-block'
-                      : 'glass-card border border-slate-800/60 text-slate-300 w-full relative z-10'
+                      ? 'app-user-message bg-slate-800 border border-slate-700/50 text-slate-200 inline-block'
+                      : 'app-message glass-card border border-slate-800/60 text-slate-300 w-full relative z-10'
                   }`}>
                     {msg.role === 'assistant' ? (
                       <div className="markdown-body [&_p]:mb-3 [&_p:last-child]:mb-0 [&_strong]:text-slate-100 [&_strong]:font-semibold [&_em]:text-slate-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_li]:mb-1 [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-[13px] [&_code]:text-emerald-300 [&_pre]:bg-slate-950 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:mb-3 [&_a]:text-emerald-400 [&_a]:underline [&_h1]:text-base [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mb-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-700 [&_blockquote]:pl-3 [&_blockquote]:text-slate-400 [&_blockquote]:italic">
@@ -911,7 +887,7 @@ export default function Home() {
                           Sources ({msg.sources.length} chunks · hybrid search · % = cosine similarity)
                         </p>
                         {msg.sources.map((src, si) => (
-                          <div key={si} id={`src-${i}-${si}`} className="rounded-lg border border-slate-800 overflow-hidden">
+                          <div key={si} id={`src-${i}-${si}`} className="app-source rounded-lg border border-slate-800 overflow-hidden">
                             <button
                               onClick={() => setExpandedSource(expandedSource === si + i * 100 ? null : si + i * 100)}
                               className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/60 hover:bg-slate-900 transition-colors text-left"
@@ -967,7 +943,7 @@ export default function Home() {
           </div>
         </section>
 
-        <footer className="p-3 sm:p-6 border-t border-slate-800/40 flex-shrink-0">
+        <footer className="app-composer p-3 sm:p-6 border-t border-slate-800/40 flex-shrink-0">
           {messages.length === 1 && selectedDocIds.length > 0 && (
             <div className="max-w-3xl mx-auto mb-3 flex flex-wrap gap-2">
               {exampleQuestions.map(q => (

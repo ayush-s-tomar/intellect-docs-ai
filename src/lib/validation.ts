@@ -16,7 +16,10 @@ export const chatMessageSchema = z.object({
 })
 
 export const chatRequestSchema = z.object({
-  messages: z.array(chatMessageSchema).min(1, 'At least one message is required'),
+  messages: z
+    .array(chatMessageSchema)
+    .min(1, 'At least one message is required')
+    .max(50, 'Too many messages'),
   selectedDocIds: z
     .array(z.union([z.string(), z.number()]).transform(val => String(val)))
     .max(50, 'Too many documents selected')

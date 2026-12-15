@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Ask questions about your documents and get answers that cite their sources.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#0a0a0f',
-    theme_color: '#0a0a0f',
+    background_color: '#090d13',
+    theme_color: '#090d13',
     icons: [{ src: '/icon.png', type: 'image/png' }],
   }
 }
