@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "sync:pdf-worker": "node scripts/sync-pdf-worker.mjs",
+    "dev": "npm run sync:pdf-worker && next dev",
+    "build": "npm run sync:pdf-worker && next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
