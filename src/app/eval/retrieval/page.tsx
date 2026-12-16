@@ -26,6 +26,7 @@ export default function RetrievalEvalPage() {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<{ hybrid: RetrievalSummary; vector: RetrievalSummary; items: Item[] } | null>(null)
+  const sampleDocs = docs.filter(d => d.name.trim().toLowerCase() === 'company-handbook.txt')
 
   useEffect(() => {
     if (!sessionId) return
@@ -36,6 +37,10 @@ export default function RetrievalEvalPage() {
   }, [sessionId])
 
   const run = async () => {
+    if (!sampleDocs.some(doc => doc.id === documentId)) {
+      setError('This fixed benchmark is only valid for the company-handbook.txt sample. Load the sample from the workspace first.')
+      return
+    }
     setRunning(true)
     setError('')
     setResult(null)
@@ -77,7 +82,7 @@ export default function RetrievalEvalPage() {
         </div>
 
         <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-4 mb-6 text-xs text-slate-400 leading-relaxed">
-          Upload <code>samples/company-handbook.txt</code> on the main page, select it below and run. Each of 22 questions has a fact that must
+          This fixed-corpus benchmark uses <code>samples/company-handbook.txt</code> only. Load that sample on the main page and select it below; other documents would produce invalid scores. Each of 22 questions has a fact that must
           appear in a retrieved chunk. Hit@k is the share of questions whose fact is in the top k chunks. The handbook is only a few chunks
           long, so hit@1 and hit@3 are the meaningful numbers; hit@5 is close to 100% by construction, and the two methods may tie.
         </div>
@@ -89,12 +94,12 @@ export default function RetrievalEvalPage() {
             onChange={e => setDocumentId(e.target.value)}
             className="flex-1 min-w-0 truncate bg-[#0d0d14] border border-slate-800 text-slate-200 rounded-xl px-4 py-3 text-sm"
           >
-            <option value="">Select the sample handbook...</option>
-            {docs.map(d => <option key={d.id} value={d.id}>{d.name} (id: {d.id})</option>)}
+            <option value="">{sampleDocs.length ? 'Select the sample handbook...' : 'Load company-handbook.txt from the workspace first'}</option>
+            {sampleDocs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           <button
             onClick={run}
-            disabled={running || !documentId}
+            disabled={running || !sampleDocs.some(doc => doc.id === documentId)}
             className="px-6 py-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {running ? 'Running...' : 'Run check'}

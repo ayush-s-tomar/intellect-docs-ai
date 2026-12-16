@@ -15,6 +15,7 @@ export const CHAT = {
 
 export const UPLOAD = {
   MAX_FILE_SIZE_BYTES: 5 * 1024 * 1024,
+  MAX_MULTIPART_OVERHEAD_BYTES: 64 * 1024,
 } as const
 
 export const RATE_LIMIT = {

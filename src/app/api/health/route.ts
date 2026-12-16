@@ -15,10 +15,9 @@ export async function GET() {
       checkedAt: new Date().toISOString(),
     })
   } catch (err: unknown) {
-    console.error('❌ HEALTH CHECK ERROR:', err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
+    console.error('Health check failed:', err)
     return NextResponse.json(
-      { status: 'error', message },
+      { status: 'error', message: 'Service health check failed.' },
       { status: 500 }
     )
   }

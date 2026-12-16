@@ -32,6 +32,12 @@ ALTER TABLE chunks ADD COLUMN IF NOT EXISTS session_id TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_documents_session_id ON documents(session_id);
 CREATE INDEX IF NOT EXISTS idx_chunks_session_id ON chunks(session_id);
+CREATE INDEX IF NOT EXISTS idx_documents_session_created_at
+  ON documents(session_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chunks_document_id
+  ON chunks(document_id);
+CREATE INDEX IF NOT EXISTS idx_chunks_session_document_id
+  ON chunks(session_id, document_id);
 
 -- 4b. Row Level Security. All access goes through API routes using the
 -- service-role key, which bypasses RLS. Enabling RLS with no policies means

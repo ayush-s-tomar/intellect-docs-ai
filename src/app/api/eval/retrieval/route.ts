@@ -7,6 +7,7 @@ import { searchChunksHybrid, searchChunksVectorOnly } from '@/lib/chunks-reposit
 import { evalRatelimit, safeLimit, getClientIp } from '@/lib/ratelimit'
 import { RETRIEVAL } from '@/lib/config'
 import { HANDBOOK_CASES, rankOfFact, summarizeRetrieval } from '@/lib/retrievalEval'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // Uses only Cohere and Supabase, no LLM, so it costs no Groq tokens.
 // Each question is run through hybrid search and through vector-only search.
@@ -27,6 +28,18 @@ export async function POST(req: NextRequest) {
     const docId = parseInt(document_id, 10)
     if (isNaN(docId)) {
       return apiError('VALIDATION_ERROR', 'document_id must be a valid number')
+    }
+
+    const { data: document, error: documentError } = await supabaseAdmin
+      .from('documents')
+      .select('id, name')
+      .eq('id', docId)
+      .eq('session_id', ownerScope)
+      .maybeSingle()
+    if (documentError) return apiError('UPSTREAM_ERROR', 'Could not verify the benchmark document.')
+    if (!document) return apiError('NOT_FOUND', 'Document not found in this workspace.')
+    if (document.name.trim().toLowerCase() !== 'company-handbook.txt') {
+      return apiError('VALIDATION_ERROR', 'This fixed benchmark is only valid for company-handbook.txt.')
     }
 
     const { success: allowed } = await safeLimit(evalRatelimit, getClientIp(req))

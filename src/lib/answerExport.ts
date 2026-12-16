@@ -1,5 +1,6 @@
 export interface CitedSource {
   content: string
+  document_name?: string | null
 }
 
 const escapeHtml = (value: string) => value
@@ -15,7 +16,10 @@ export function createCitationCopy(answer: string, sources: readonly CitedSource
     return number > 0 && number <= sources.length ? `[Chunk ${number}]` : `Chunk ${number}`
   })
   const sourceText = sources.length
-    ? `\n\nSources\n${sources.map((source, index) => `\n[Chunk ${index + 1}] ${source.content}`).join('\n')}`
+    ? `\n\nSources\n${sources.map((source, index) => {
+        const documentLabel = source.document_name ? ` · ${source.document_name}` : ''
+        return `\n[Chunk ${index + 1}]${documentLabel}\n${source.content}`
+      }).join('\n')}`
     : ''
   const plainText = `${linkedAnswer}${sourceText}`
 
@@ -26,7 +30,12 @@ export function createCitationCopy(answer: string, sources: readonly CitedSource
       : `Chunk ${number}`
   }).replace(/\n/g, '<br>')
   const sourcesHtml = sources.length
-    ? `<h3>Sources</h3>${sources.map((source, index) => `<p id="source-${index + 1}"><strong>Chunk ${index + 1}</strong></p><blockquote>${escapeHtml(source.content)}</blockquote>`).join('')}`
+    ? `<h3>Sources</h3>${sources.map((source, index) => {
+        const documentLabel = source.document_name
+          ? ` <span>${escapeHtml(source.document_name)}</span>`
+          : ''
+        return `<p id="source-${index + 1}"><strong>Chunk ${index + 1}</strong>${documentLabel}</p><blockquote>${escapeHtml(source.content)}</blockquote>`
+      }).join('')}`
     : ''
 
   return { plainText, html: `<div>${answerHtml}${sourcesHtml}</div>` }

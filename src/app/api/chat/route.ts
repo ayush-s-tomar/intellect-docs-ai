@@ -11,6 +11,7 @@ import { CHAT, RETRIEVAL } from '@/lib/config'
 import { logger } from '@/lib/logger'
 import { isGroqDailyLimitError, isGroqRateLimitError, DAILY_LIMIT_MESSAGE } from '@/lib/groq-errors'
 import { buildSystemPrompt } from '@/lib/prompts'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 
 const groq = new Groq({ apiKey: env.GROQ_API_KEY })
 
@@ -61,7 +62,21 @@ export async function POST(req: NextRequest) {
     })
 
     const context = chunksToContext(finalChunks)
-    const sources = chunksToSources(finalChunks)
+    const { data: sourceDocuments, error: sourceDocumentsError } = finalChunks.length
+      ? await supabaseAdmin
+          .from('documents')
+          .select('id, name')
+          .eq('session_id', ownerScope)
+          .in('id', docIds)
+      : { data: [], error: null }
+    if (sourceDocumentsError) {
+      logger.warn('chat', 'Could not load source document names', { error: sourceDocumentsError.message })
+    }
+    const sourceNames = new Map((sourceDocuments ?? []).map(document => [String(document.id), document.name]))
+    const sources = chunksToSources(finalChunks).map(source => ({
+      ...source,
+      document_name: sourceNames.get(String(source.document_id)) ?? null,
+    }))
 
     if (sources.length === 0) {
       const noPassage = 'I could not find a relevant passage in the selected documents. Try a more specific question or select another document.'

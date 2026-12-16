@@ -4,10 +4,11 @@ import { toEvaluationCsv } from './evalExport'
 
 describe('createCitationCopy', () => {
   it('includes source excerpts in plain text and link anchors in rich HTML', () => {
-    const result = createCitationCopy('The policy is 14 days (Chunk 1).', [{ content: 'Employees receive 14 days.' }])
-    expect(result.plainText).toContain('[Chunk 1] Employees receive 14 days.')
+    const result = createCitationCopy('The policy is 14 days (Chunk 1).', [{ content: 'Employees receive 14 days.', document_name: 'employee-handbook.pdf' }])
+    expect(result.plainText).toContain('[Chunk 1] · employee-handbook.pdf\nEmployees receive 14 days.')
     expect(result.html).toContain('href="#source-1"')
     expect(result.html).toContain('id="source-1"')
+    expect(result.html).toContain('employee-handbook.pdf')
   })
 
   it('does not generate links to missing sources and escapes HTML', () => {

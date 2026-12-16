@@ -41,7 +41,7 @@ Every answer is generated only from your document, cites the chunks it used, and
 | **Retrieval** | Hybrid: pgvector cosine + Postgres full-text, fused with Reciprocal Rank Fusion |
 | **Answering** | Groq `openai/gpt-oss-20b`, streamed, citing `(Chunk N)` |
 | **Quality** | Built-in eval: LLM judge plus deterministic checks, reported honestly |
-| **Engineering** | 63 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
+| **Engineering** | 70 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
 | **Isolation** | Guest sessions plus optional email-link accounts; account scopes are verified server-side |
 
 ## Contents
@@ -56,9 +56,10 @@ Most "chat with your PDF" demos either hallucinate past the source or hide why a
 
 - Upload `.txt`, `.md` or `.pdf` (PDF text is extracted in the browser), up to 5 MB, and pick documents from the sidebar
 - Streaming answers rendered as markdown, with `(Chunk N)` citations
-- Source cards for every answer, with real cosine similarity
+- Source cards identify the document, show the exact excerpt and real cosine similarity, and support citation-linked copying
 - Multi-turn follow-ups (the last 6 messages resolve references such as "it")
-- One-click sample document, example-question chips, chat export, document delete, and an eval dashboard at `/eval`
+- Searchable, paginated document library with rename, upload date, byte size, deletion confirmation, and guest-workspace clearing
+- One-click sample document, example-question chips, chat export, and an eval dashboard with JSON/CSV export at `/eval`
 - Guest workspaces need no signup; optional Supabase email-link accounts persist documents across devices
 
 ## Tech stack
@@ -194,7 +195,7 @@ Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 
 - **Fail open.** If Redis is unreachable, the limiter logs and allows the request.
 - **Daily provider cap.** When Groq's free daily token limit is reached, chat and eval say so plainly instead of failing with a generic error.
 - **Keep-alives.** `/api/health` is pinged by a scheduled GitHub Actions job to keep the Supabase free tier from pausing, and a second job pings Upstash Redis twice a week. GitHub disables scheduled workflows after 60 days without repository activity, so any commit re-arms them.
-- **CI.** Every push runs the 63 unit tests, ESLint, `tsc --noEmit`, a high-severity dependency audit and a production build.
+- **CI.** Every push runs the 70 unit tests, ESLint, `tsc --noEmit`, a dependency audit and a production build.
 - **Structured logging.** API routes log JSON including the model `finish_reason`, which is how the silent empty-answer bug was found.
 - **Dependencies.** The dependency tree was refreshed to patched Next.js and Zod releases; CI runs `npm audit --audit-level=high` to catch future high-severity advisories.
 
@@ -211,7 +212,7 @@ Guest data is a bearer session and expires after 14 days. Account-scoped documen
 
 ## Database schema
 
-`supabase/schema.sql` is idempotent and recreates the database objects on a fresh project: pgvector, tables, session columns, RLS, generated `tsvector` and GIN index, hybrid/vector search functions, the transactional `claim_guest_session` function restricted to `service_role`, and grants. There is deliberately no ANN index: every query is filtered to one session and the selected documents first, so an exact scan over that small set is fast and gives exact recall. pgvector is installed in the `public` schema, which is Supabase's default and the one remaining linter warning.
+`supabase/schema.sql` is idempotent and recreates the database objects on a fresh project: pgvector, tables, session and file-size metadata, RLS, scoped-list/retrieval indexes, generated `tsvector` and GIN index, hybrid/vector search functions, the transactional `claim_guest_session` function restricted to `service_role`, and grants. Versioned additive updates live in `supabase/migrations/`. There is deliberately no ANN index: every query is filtered to one session and the selected documents first, so an exact scan over that small set is fast and gives exact recall. pgvector remains installed in the `public` schema; moving it needs a separately planned search-function migration.
 
 ## Project structure
 
@@ -278,7 +279,7 @@ UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
 
 ```bash
 npm run dev      # http://localhost:3000
-npm test         # 63 unit tests
+npm test         # 70 unit tests
 npm run lint
 npx tsc --noEmit
 npm audit --audit-level=high

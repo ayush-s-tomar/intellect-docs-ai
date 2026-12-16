@@ -221,7 +221,7 @@ export default function EvalPage() {
               <option value="">Select a document to evaluate...</option>
               {documents.map(doc => (
                 <option key={doc.id} value={doc.id}>
-                  {doc.name} (id: {doc.id})
+                  {doc.name}
                 </option>
               ))}
             </select>

@@ -23,7 +23,7 @@ interface Document {
 interface Message {
   role: 'user' | 'assistant'
   content: string
-  sources?: { content: string; document_id: string; similarity?: number | null }[]
+  sources?: { content: string; document_id: string; document_name?: string | null; similarity?: number | null }[]
   rating?: 1 | -1
 }
 
@@ -742,6 +742,7 @@ export default function Home() {
                             >
                               <span className="text-[11px] text-emerald-400 uppercase tracking-wider flex items-center gap-2">
                                 Chunk {si + 1}
+                                {src.document_name && <span className="max-w-[180px] truncate normal-case tracking-normal text-slate-400" title={src.document_name}>· {src.document_name}</span>}
                                 {src.similarity && (
                                   <span className="flex items-center gap-1.5 normal-case tracking-normal">
                                     <span className="w-12 h-1 bg-slate-800 rounded-full overflow-hidden">

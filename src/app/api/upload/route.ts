@@ -9,6 +9,7 @@ import { env } from '@/lib/env'
 import { apiSuccess, apiError, handleApiError } from '@/lib/api-response'
 import { logger } from '@/lib/logger'
 import { UPLOAD, RATE_LIMIT } from '@/lib/config'
+import { exceedsUploadRequestLimit } from '@/lib/upload-size'
 import Groq from 'groq-sdk'
 
 const groq = new Groq({ apiKey: env.GROQ_API_KEY })
@@ -46,6 +47,14 @@ export async function POST(req: NextRequest) {
   let docId: string | number | null = null
 
   try {
+    if (exceedsUploadRequestLimit(
+      req.headers.get('content-length'),
+      UPLOAD.MAX_FILE_SIZE_BYTES,
+      UPLOAD.MAX_MULTIPART_OVERHEAD_BYTES
+    )) {
+      return apiError('VALIDATION_ERROR', 'Upload request is too large. Maximum file size is 5 MB.')
+    }
+
     const formData = await req.formData()
     const file = formData.get('file')
     const rawSessionId = formData.get('session_id')
