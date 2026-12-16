@@ -198,6 +198,7 @@ Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 
 - **CI.** Every push runs the 73 unit tests, ESLint, `tsc --noEmit`, a dependency audit and a production build.
 - **Structured logging.** API routes log JSON including the model `finish_reason`, which is how the silent empty-answer bug was found.
 - **Dependencies.** The dependency tree was refreshed to patched Next.js and Zod releases; CI runs `npm audit --audit-level=high` to catch future high-severity advisories.
+- **PDF worker.** The locked PDF.js worker is copied into the app's public assets during `dev` and `build`, so browser-side PDF extraction does not depend on `unpkg.com` being reachable at runtime.
 
 ## Session isolation
 
@@ -300,7 +301,7 @@ Deployed on Vercel. Set the required environment variables above in the project 
 - The eval is still self-graded and run against one document at a time; scores vary by about a point between runs. Citation range checks do not verify semantic support.
 - The free Groq tier caps usage at a daily token limit; each eval run uses a large share of it, so the demo can be unavailable until the next day.
 - Guest session ids are bearer tokens, not authentication; guest documents expire after 14 days. Optional account scopes require a verified Supabase cookie and persist until deletion.
-- PDF text extraction happens in the browser, so scanned (image-only) PDFs are not supported.
+- PDF text extraction happens in the browser, so scanned (image-only) PDFs are not supported. The PDF.js worker is self-hosted by the build.
 
 ## Roadmap
 
