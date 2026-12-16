@@ -24,6 +24,7 @@ ALTER TABLE chunks ADD COLUMN IF NOT EXISTS chunk_index integer;
 
 -- 3. Document metadata
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS summary TEXT;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS size_bytes BIGINT;
 
 -- 4. Session-scoped multi-user isolation (see useSessionId.ts)
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS session_id TEXT;

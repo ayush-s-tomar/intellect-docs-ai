@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { getBrowserSupabase } from '@/lib/supabase/browser'
 
@@ -12,6 +12,8 @@ export default function AccountControl() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!supabase) return
@@ -23,6 +25,39 @@ export default function AccountControl() {
     })
     return () => subscription.unsubscribe()
   }, [supabase])
+
+  useEffect(() => {
+    if (!open) return
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const focusTimer = window.setTimeout(() => emailRef.current?.focus(), 0)
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return
+      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      )]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && (document.activeElement === first || !dialogRef.current.contains(document.activeElement))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current.contains(document.activeElement))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(focusTimer)
+      window.removeEventListener('keydown', onKeyDown)
+      previouslyFocused?.focus()
+    }
+  }, [open])
 
   if (!supabase) return null
 
@@ -67,7 +102,7 @@ export default function AccountControl() {
 
       {open && !user && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false) }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="account-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111923] p-6 shadow-2xl">
+          <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="account-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111923] p-6 shadow-2xl">
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <p className="text-[10px] uppercase tracking-[.18em] text-[#b8f36b]">Your private workspace</p>
@@ -78,7 +113,7 @@ export default function AccountControl() {
             </div>
             <form onSubmit={sendLink} className="space-y-3">
               <label htmlFor="account-email" className="block text-xs font-medium text-slate-300">Email address</label>
-              <input id="account-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" className="w-full rounded-xl border border-white/10 bg-[#0a1118] px-4 py-3 text-sm text-white outline-none focus:border-[#b8f36b]/60" />
+              <input ref={emailRef} id="account-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" className="w-full rounded-xl border border-white/10 bg-[#0a1118] px-4 py-3 text-sm text-white outline-none focus:border-[#b8f36b]/60" />
               <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#b8f36b] px-4 py-3 text-sm font-semibold text-[#11170c] hover:bg-[#cafa9d] disabled:opacity-50">
                 {busy ? 'Sending link…' : 'Email me a sign-in link'}
               </button>

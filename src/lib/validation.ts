@@ -39,7 +39,22 @@ export const evalRequestSchema = z.object({
 
 export const documentsDeleteSchema = z.object({
   id: documentIdStringSchema,
-})
+}).strict()
+
+export const documentsRenameSchema = z.object({
+  id: documentIdStringSchema,
+  name: z.string().trim().min(1, 'Name cannot be empty').max(160, 'Name is too long')
+    .refine(value => !/[\u0000-\u001f\u007f]/.test(value), 'Name contains invalid characters'),
+}).strict()
+
+export const clearGuestWorkspaceSchema = z.object({
+  clear_workspace: z.literal(true),
+}).strict()
+
+export const documentsDeleteActionSchema = z.union([
+  documentsDeleteSchema,
+  clearGuestWorkspaceSchema,
+])
 
 export const documentsQuerySchema = z.object({
   session_id: sessionScopeSchema,

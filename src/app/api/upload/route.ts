@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData()
     const file = formData.get('file')
     const rawSessionId = formData.get('session_id')
+    const rawOriginalSize = formData.get('original_size_bytes')
 
     if (!(file instanceof File)) {
       return apiError('VALIDATION_ERROR', 'No file uploaded')
@@ -79,6 +80,13 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const claimedOriginalSize = typeof rawOriginalSize === 'string' ? Number(rawOriginalSize) : NaN
+    const sizeBytes = Number.isSafeInteger(claimedOriginalSize)
+      && claimedOriginalSize >= 0
+      && claimedOriginalSize <= UPLOAD.MAX_FILE_SIZE_BYTES
+      ? claimedOriginalSize
+      : file.size
+
     if (file.type === 'application/pdf') {
       return apiError(
         'VALIDATION_ERROR',
@@ -105,7 +113,7 @@ export async function POST(req: NextRequest) {
 
     const { data: doc, error: docError } = await supabaseAdmin
       .from('documents')
-      .insert({ name: file.name, session_id: sessionId, summary })
+      .insert({ name: file.name, session_id: sessionId, summary, size_bytes: sizeBytes })
       .select()
       .single()
 

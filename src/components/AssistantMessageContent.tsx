@@ -23,6 +23,7 @@ export default function AssistantMessageContent({
             return (
               <button
                 type="button"
+                aria-label={`Open source passage for chunk ${match[1]}`}
                 onClick={() => onOpenCitation(messageIndex, Number(match[1]))}
                 className="mx-0.5 px-1.5 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium text-emerald-300 no-underline hover:bg-emerald-500/20 transition-colors"
               >

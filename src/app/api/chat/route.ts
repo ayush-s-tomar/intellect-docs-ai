@@ -63,6 +63,20 @@ export async function POST(req: NextRequest) {
     const context = chunksToContext(finalChunks)
     const sources = chunksToSources(finalChunks)
 
+    if (sources.length === 0) {
+      const noPassage = 'I could not find a relevant passage in the selected documents. Try a more specific question or select another document.'
+      const body = [
+        `data: ${JSON.stringify({ sources: [] })}`,
+        `data: ${JSON.stringify({ text: noPassage })}`,
+        'data: [DONE]',
+        '',
+        '',
+      ].join('\n')
+      return new NextResponse(body, {
+        headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
+      })
+    }
+
     const priorHistory = messages.slice(0, -1).slice(-CHAT.MAX_HISTORY_MESSAGES)
 
     const fullMessages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [

@@ -5,6 +5,7 @@ import { useSessionId } from '@/hooks/useSessionId'
 import Link from 'next/link'
 import { automatedEvalQuestions } from '@/lib/evalQuestions'
 import { summarizeEval, type CheckResult } from '@/lib/evalSummary'
+import { toEvaluationCsv } from '@/lib/evalExport'
 
 interface EvalResult {
   topic: string
@@ -137,6 +138,30 @@ export default function EvalPage() {
     return 'text-slate-400'
   }
 
+  const exportResults = (format: 'json' | 'csv') => {
+    const selectedDocument = documents.find(doc => doc.id === documentId)
+    const content = format === 'json'
+      ? JSON.stringify({
+          exportVersion: 1,
+          exportedAt: new Date().toISOString(),
+          document: selectedDocument ?? null,
+          scoringNotes: {
+            llmJudge: '0–10 score judged by a model in the same family as the answerer; use as a regression signal, not an independent benchmark.',
+            deterministicAnswerCheck: 'Rule-based check; no LLM call.',
+            deterministicCitationCheck: 'Rule-based citation-range check; no LLM call.',
+          },
+          results,
+        }, null, 2)
+      : toEvaluationCsv(results)
+    const blob = new Blob([content], { type: format === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `askmydocs-eval-${documentId || 'results'}-${Date.now()}.${format}`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   return (
     <div className="eval-page min-h-screen bg-[#0a0a0f] text-slate-100 font-sans p-4 sm:p-6">
       <div className="max-w-4xl mx-auto">
@@ -169,9 +194,8 @@ export default function EvalPage() {
           <p>1. Upload a document on the <Link href="/" className="text-emerald-400 hover:underline">main page</Link></p>
           <p>2. Come back here and select it from the dropdown below</p>
           <p>3. Click Run Eval. Questions run one at a time and results appear as they finish (about 1-2 minutes in total)</p>
-          <p className="mt-2 text-slate-400">
-            Scores are 0-10 from an LLM judge in the same model family as the answerer, so treat them as a regression signal, not an independent benchmark. Deterministic checks need no LLM. Grade A = 8+, B = 6-8, C = 4-6, D = below 4.
-          </p>
+          <p className="mt-2 text-slate-400"><strong>LLM-judged:</strong> the 0–10 answer score comes from the same model family as the answerer; use it as a regression signal, not an independent benchmark.</p>
+          <p><strong>Deterministic:</strong> answer checks and citation-range checks use fixed rules and make no LLM call. Grades: A = 8+, B = 6–8, C = 4–6, D = below 4.</p>
         </div>
 
         <p className="text-xs text-slate-400 mb-4">
@@ -284,9 +308,13 @@ export default function EvalPage() {
 
         {results.length > 0 && (
           <div className="space-y-3 mt-6">
-            <p className="text-[11px] text-slate-400 uppercase tracking-widest">
-              Question Results
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[11px] text-slate-400 uppercase tracking-widest">Question Results</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => exportResults('json')} className="rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] text-slate-300 hover:border-emerald-500/30 hover:text-emerald-300">Export JSON</button>
+                <button type="button" onClick={() => exportResults('csv')} className="rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] text-slate-300 hover:border-emerald-500/30 hover:text-emerald-300">Export CSV</button>
+              </div>
+            </div>
             {results.map((r, i) => (
               <div key={i} className="bg-[#0d0d14] border border-slate-800 rounded-xl p-4">
                 <div className="flex items-start justify-between gap-4 mb-3">
@@ -300,9 +328,9 @@ export default function EvalPage() {
                     <p className={`text-2xl font-bold ${scoreColor(r.score)}`}>
                       {r.score === null ? '—' : r.score}<span className="text-sm text-slate-500">/10</span>
                     </p>
-                    <p className={`text-[11px] uppercase tracking-wider ${checkColor(r.check)}`}>
-                      check: {r.check.toLowerCase()} · citations: {r.citationCheck.toLowerCase()}
-                    </p>
+                    <p className="text-[10px] text-slate-500">LLM judge score</p>
+                    <p className={`text-[10px] uppercase tracking-wider ${checkColor(r.check)}`}>Deterministic answer check: {r.check.toLowerCase()}</p>
+                    <p className={`text-[10px] uppercase tracking-wider ${checkColor(r.citationCheck)}`}>Deterministic citation check: {r.citationCheck.toLowerCase()}</p>
                   </div>
                 </div>
 
@@ -314,7 +342,7 @@ export default function EvalPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-3 text-[11px] text-slate-400">
-                  <span>Judge: {r.reason}</span>
+                  <span>Judge reasoning: {r.reason}</span>
                   <span className="flex-shrink-0">{r.chunksRetrieved} chunks · {r.avgSimilarity}% avg match</span>
                 </div>
               </div>

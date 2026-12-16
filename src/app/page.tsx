@@ -8,11 +8,13 @@ import AccountControl from '@/components/AccountControl'
 import AssistantMessageContent from '@/components/AssistantMessageContent'
 import ToastViewport, { type ToastItem } from '@/components/ToastViewport'
 import DocumentSidebar from '@/components/DocumentSidebar'
+import { createCitationCopy } from '@/lib/answerExport'
 
 interface Document {
   id: string
   name: string
   created_at: string
+  size_bytes?: number | null
   word_count?: number
   chunk_count?: number
   summary?: string
@@ -63,6 +65,7 @@ export default function Home() {
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const toastId = useRef(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLInputElement>(null)
 
   const hasConversationHistory = messages.filter(m => m.role === 'user').length >= 1
     && messages.filter(m => m.role === 'assistant').length >= 2
@@ -112,6 +115,19 @@ export default function Home() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  useEffect(() => {
+    const focusComposer = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        const target = event.target
+        if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
+        event.preventDefault()
+        composerRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', focusComposer)
+    return () => window.removeEventListener('keydown', focusComposer)
+  }, [])
 
   const extractPdfText = async (file: File): Promise<string> => {
     const pdfjsLib = await import('pdfjs-dist')
@@ -171,6 +187,7 @@ export default function Home() {
       const formData = new FormData()
       formData.append('file', uploadFile)
       formData.append('session_id', sessionId)
+      formData.append('original_size_bytes', String(file.size))
 
       const res = await fetch('/api/upload', {
         method: 'POST',
@@ -226,6 +243,7 @@ export default function Home() {
       const formData = new FormData()
       formData.append('file', file)
       formData.append('session_id', sessionId)
+      formData.append('original_size_bytes', String(file.size))
 
       const res = await fetch('/api/upload', { method: 'POST', body: formData })
       const data: ApiResponse<{ document: Document; chunksCreated: number; wordCount: number; summary: string }> = await res.json()
@@ -253,38 +271,31 @@ export default function Home() {
     }
   }
 
-  const handleClearAll = async () => {
-    if (documents.length === 0) return
-
-    const results = await Promise.allSettled(
-      documents.map(async doc => {
-        const res = await fetch('/api/documents', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
-          body: JSON.stringify({ id: doc.id }),
-        })
-        const data: ApiResponse<{ deleted: boolean }> = await res.json()
-        if (!data.success) throw new Error(data.error)
-        return doc.id
+  const handleClearAll = async (): Promise<boolean> => {
+    if (!documents.length || sessionId.startsWith('account:')) return false
+    try {
+      const res = await fetch('/api/documents', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
+        body: JSON.stringify({ clear_workspace: true }),
       })
-    )
-
-    const deletedIds = results
-      .filter((r): r is PromiseFulfilledResult<string> => r.status === 'fulfilled')
-      .map(r => r.value)
-    const failedCount = results.length - deletedIds.length
-
-    setDocuments(prev => prev.filter(d => !deletedIds.includes(d.id)))
-    setSelectedDocIds(prev => prev.filter(id => !deletedIds.includes(id)))
-
-    if (failedCount > 0) {
-      showToast(`${failedCount} document${failedCount > 1 ? 's' : ''} could not be deleted. Please try again.`, 'error', 5000)
-    } else {
-      showToast(`${deletedIds.length} document${deletedIds.length > 1 ? 's' : ''} deleted`, 'success')
+      const data: ApiResponse<{ cleared: boolean }> = await res.json()
+      if (!data.success) throw new Error(data.error)
+      setDocuments([])
+      setSelectedDocIds([])
+      setMessages([WELCOME_MESSAGE])
+      setInput('')
+      setExpandedSource(null)
+      showToast('Guest workspace cleared', 'success')
+      return true
+    } catch (err) {
+      console.error('Guest workspace clear failed:', err)
+      showToast('Could not clear the guest workspace. Please retry.', 'error', 5000)
+      return false
     }
   }
 
-  const handleDeleteDocument = async (id: string) => {
+  const handleDeleteDocument = async (id: string): Promise<boolean> => {
     try {
       const res = await fetch('/api/documents', {
         method: 'DELETE',
@@ -294,14 +305,35 @@ export default function Home() {
       const data: ApiResponse<{ deleted: boolean }> = await res.json()
       if (!data.success) {
         showToast('Delete failed: ' + data.error, 'error', 4000)
-        return
+        return false
       }
       setDocuments(prev => prev.filter(d => d.id !== id))
       setSelectedDocIds(prev => prev.filter(did => did !== id))
       showToast('Document deleted', 'success', 2000)
+      return true
     } catch (err) {
       console.error('Delete failed:', err)
       showToast('Delete failed. Please try again.', 'error', 4000)
+      return false
+    }
+  }
+
+  const handleRenameDocument = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/documents', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
+        body: JSON.stringify({ id, name }),
+      })
+      const data: ApiResponse<{ id: string; name: string }> = await res.json()
+      if (!data.success) throw new Error(data.error)
+      setDocuments(prev => prev.map(doc => doc.id === id ? { ...doc, name: data.data.name } : doc))
+      showToast('Document renamed', 'success', 2000)
+      return true
+    } catch (err) {
+      console.error('Rename failed:', err)
+      showToast('Rename failed. Please retry.', 'error', 4000)
+      return false
     }
   }
 
@@ -314,7 +346,6 @@ export default function Home() {
   const handleExportChat = () => {
     if (messages.length <= 1) return
 
-    const timestamp = Date.now()
     const lines: string[] = []
     lines.push('AskMyDocs - Chat Export')
     lines.push('========================')
@@ -334,7 +365,7 @@ export default function Home() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `askmydocs-chat-${timestamp}.txt`
+    a.download = 'askmydocs-chat-export.txt'
     a.click()
     URL.revokeObjectURL(url)
     showToast('Chat exported successfully', 'success', 2000)
@@ -381,10 +412,22 @@ export default function Home() {
     }
   }
 
-  const handleCopy = async (text: string, index: number) => {
-    await navigator.clipboard.writeText(text)
-    setCopiedIndex(index)
-    setTimeout(() => setCopiedIndex(null), 2000)
+  const handleCopy = async (message: Message, index: number) => {
+    const copy = createCitationCopy(message.content, message.sources ?? [])
+    try {
+      if (navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/plain': new Blob([copy.plainText], { type: 'text/plain' }),
+          'text/html': new Blob([copy.html], { type: 'text/html' }),
+        })])
+      } else {
+        await navigator.clipboard.writeText(copy.plainText)
+      }
+      setCopiedIndex(index)
+      setTimeout(() => setCopiedIndex(null), 2000)
+    } catch {
+      showToast('Clipboard access was blocked by the browser.', 'error', 3000)
+    }
   }
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -500,12 +543,14 @@ export default function Home() {
         selectedDocIds={selectedDocIds}
         uploading={uploading}
         uploadProgress={uploadProgress}
+        isGuest={!sessionId.startsWith('account:')}
         onClose={() => setSidebarOpen(false)}
         onUpload={handleUpload}
         onTrySample={handleTrySample}
         onClearAll={handleClearAll}
         onToggleDocSelection={toggleDocSelection}
         onDeleteDocument={handleDeleteDocument}
+        onRenameDocument={handleRenameDocument}
       />
 
       <main className="flex-1 flex flex-col h-full overflow-hidden relative z-10">
@@ -630,6 +675,12 @@ export default function Home() {
                       <p className="whitespace-pre-wrap">{msg.content}</p>
                     )}
 
+                    {msg.role === 'assistant' && msg.sources && msg.sources.length === 0 && msg.content && !(loading && i === messages.length - 1) && (
+                      <p role="status" className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
+                        No relevant passage was retrieved from the selected documents. Treat this as an unanswered question, not a document-grounded answer.
+                      </p>
+                    )}
+
                     {msg.role === 'assistant' && msg.content && (
                       <div className="mt-3 flex items-center justify-end gap-2">
                         {i > 0 && msg.sources && msg.sources.length > 0 && !(loading && i === messages.length - 1) && (
@@ -667,10 +718,10 @@ export default function Home() {
                           </>
                         )}
                         <button
-                          onClick={() => handleCopy(msg.content, i)}
+                          onClick={() => void handleCopy(msg, i)}
                           className="text-[11px] uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all border-slate-700 text-slate-500 hover:text-emerald-400 hover:border-emerald-500/30"
                         >
-                          {copiedIndex === i ? '✓ Copied!' : 'Copy'}
+                          {copiedIndex === i ? 'Copied with sources' : 'Copy with citations'}
                         </button>
                       </div>
                     )}
@@ -678,11 +729,14 @@ export default function Home() {
                     {msg.role === 'assistant' && msg.sources && msg.sources.length > 0 && (
                       <div className="mt-4 pt-4 border-t border-slate-800/60 space-y-2">
                         <p className="text-[11px] uppercase tracking-widest text-slate-400 mb-2">
-                          Sources ({msg.sources.length} chunks · hybrid search · % = cosine similarity)
+                          Sources ({msg.sources.length} chunks · click a citation to jump here · % = cosine similarity)
                         </p>
                         {msg.sources.map((src, si) => (
                           <div key={si} id={`src-${i}-${si}`} className="app-source rounded-lg border border-slate-800 overflow-hidden">
                             <button
+                              type="button"
+                              aria-expanded={expandedSource === si + i * 100}
+                              aria-controls={`source-content-${i}-${si}`}
                               onClick={() => setExpandedSource(expandedSource === si + i * 100 ? null : si + i * 100)}
                               className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/60 hover:bg-slate-900 transition-colors text-left"
                             >
@@ -705,7 +759,7 @@ export default function Home() {
                               </span>
                             </button>
                             {expandedSource === si + i * 100 && (
-                              <div className="px-3 py-2 bg-slate-950/60">
+                              <div id={`source-content-${i}-${si}`} className="px-3 py-2 bg-slate-950/60">
                                 <p className="text-[11px] text-slate-400 leading-relaxed">
                                   {src.content}
                                 </p>
@@ -754,6 +808,8 @@ export default function Home() {
           )}
           <form onSubmit={handleSendMessage} className="max-w-3xl mx-auto flex items-center gap-3">
             <input
+              ref={composerRef}
+              aria-keyshortcuts="Control+K Meta+K"
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
@@ -771,6 +827,8 @@ export default function Home() {
           </form>
           <p className="text-center text-[11px] text-slate-500 mt-3 tracking-wider">
             Answers grounded strictly in your uploaded documents
+            {' · '}
+            <span><kbd className="rounded border border-slate-700 px-1 py-0.5 text-[10px]">Ctrl/⌘ K</kbd> focuses the composer</span>
             {hasConversationHistory && ' · remembers recent conversation'}
           </p>
         </footer>

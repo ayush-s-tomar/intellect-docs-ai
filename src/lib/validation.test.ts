@@ -3,6 +3,8 @@ import {
   chatRequestSchema,
   evalRequestSchema,
   documentsDeleteSchema,
+  documentsRenameSchema,
+  documentsDeleteActionSchema,
   documentsQuerySchema,
   uploadFieldsSchema,
   formatZodError,
@@ -145,6 +147,14 @@ describe('session and document id schemas', () => {
     expect(documentsDeleteSchema.safeParse({ id: 'abc' }).success).toBe(false)
     expect(documentsDeleteSchema.safeParse({ id: '4; DROP TABLE documents' }).success).toBe(false)
     expect(documentsDeleteSchema.safeParse({ id: '' }).success).toBe(false)
+  })
+
+  it('validates trimmed document names and guest clear actions', () => {
+    expect(documentsRenameSchema.parse({ id: '42', name: '  New title  ' }).name).toBe('New title')
+    expect(documentsRenameSchema.safeParse({ id: '42', name: '  ' }).success).toBe(false)
+    expect(documentsRenameSchema.safeParse({ id: '42', name: 'bad\nname' }).success).toBe(false)
+    expect(documentsDeleteActionSchema.safeParse({ clear_workspace: true }).success).toBe(true)
+    expect(documentsDeleteActionSchema.safeParse({ clear_workspace: false }).success).toBe(false)
   })
 })
 
