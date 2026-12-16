@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { User } from '@supabase/supabase-js'
 import { getBrowserSupabase } from '@/lib/supabase/browser'
 
@@ -134,7 +135,7 @@ export default function AccountControl() {
       )}
       {error && <span role="status" className="sr-only">{error}</span>}
 
-      {open && !user && (
+      {open && !user && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[70] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false) }}>
           <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="account-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111923] p-6 shadow-2xl">
             <div className="mb-5 flex items-start justify-between gap-4">
@@ -162,7 +163,8 @@ export default function AccountControl() {
             {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-300">{error}</p>}
             <p className="mt-4 text-xs leading-relaxed text-slate-500">Account documents are kept until you delete them. Guest documents expire after 14 days.</p>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   )
