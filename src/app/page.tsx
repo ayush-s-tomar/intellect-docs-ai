@@ -632,9 +632,10 @@ export default function Home() {
             {messages.length === 1 && documents.length === 0 && (
               <div className="app-intro rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-6 sm:px-8 sm:py-8">
                 <span className="intro-kicker"><span className="w-1.5 h-1.5 rounded-full bg-[#b8f36b]" /> PRIVATE DOCUMENT WORKSPACE</span>
-                <h2 className="text-lg sm:text-xl font-semibold text-white">
-                  Ask your documents.<br />Get answers you can verify.
-                </h2>
+                <h1 className="text-lg sm:text-xl font-semibold text-white">
+                  Ask your documents with a trustworthy RAG chatbot.
+                </h1>
+                <p className="mt-2 text-sm text-slate-300">Get answers you can verify.</p>
                 <p className="text-sm text-slate-400 mt-2 max-w-xl mx-auto">
                   An AI research desk for the files you trust. Every answer is grounded in your documents, with the exact source chunks one click away.
                 </p>
