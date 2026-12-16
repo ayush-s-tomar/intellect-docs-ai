@@ -41,7 +41,7 @@ Every answer is generated only from your document, cites the chunks it used, and
 | **Retrieval** | Hybrid: pgvector cosine + Postgres full-text, fused with Reciprocal Rank Fusion |
 | **Answering** | Groq `openai/gpt-oss-20b`, streamed, citing `(Chunk N)` |
 | **Quality** | Built-in eval: LLM judge plus deterministic checks, reported honestly |
-| **Engineering** | 70 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
+| **Engineering** | 73 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
 | **Isolation** | Guest sessions plus optional email-link accounts; account scopes are verified server-side |
 
 ## Contents
@@ -195,7 +195,7 @@ Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 
 - **Fail open.** If Redis is unreachable, the limiter logs and allows the request.
 - **Daily provider cap.** When Groq's free daily token limit is reached, chat and eval say so plainly instead of failing with a generic error.
 - **Keep-alives.** `/api/health` is pinged by a scheduled GitHub Actions job to keep the Supabase free tier from pausing, and a second job pings Upstash Redis twice a week. GitHub disables scheduled workflows after 60 days without repository activity, so any commit re-arms them.
-- **CI.** Every push runs the 70 unit tests, ESLint, `tsc --noEmit`, a dependency audit and a production build.
+- **CI.** Every push runs the 73 unit tests, ESLint, `tsc --noEmit`, a dependency audit and a production build.
 - **Structured logging.** API routes log JSON including the model `finish_reason`, which is how the silent empty-answer bug was found.
 - **Dependencies.** The dependency tree was refreshed to patched Next.js and Zod releases; CI runs `npm audit --audit-level=high` to catch future high-severity advisories.
 
@@ -281,7 +281,7 @@ UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
 
 ```bash
 npm run dev      # http://localhost:3000
-npm test         # 70 unit tests
+npm test         # 73 unit tests
 npm run lint
 npx tsc --noEmit
 npm audit --audit-level=high
