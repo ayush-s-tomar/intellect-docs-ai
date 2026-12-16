@@ -1,11 +1,12 @@
 import { z } from 'zod'
 
-// Anonymous sessions remain UUID bearer scopes. Authenticated scopes are derived
-// server-side from a verified Supabase cookie; clients cannot authorize these by
-// supplying an account-prefixed value themselves.
+// Guest requests use server-signed tokens. The bootstrap endpoint still accepts a
+// UUID so existing browser workspaces can migrate without losing their data.
 export const sessionIdSchema = z.string().uuid('session_id must be a valid UUID')
+export const guestSessionTokenSchema = z.string().regex(/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/, 'session_id must be a signed guest token')
 export const sessionScopeSchema = z.union([
   sessionIdSchema,
+  guestSessionTokenSchema,
   z.string().regex(/^account:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'session_id must be a valid owner scope'),
 ])
 

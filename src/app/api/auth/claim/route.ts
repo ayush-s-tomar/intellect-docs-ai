@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { apiSuccess, apiError, handleApiError } from '@/lib/api-response'
 import { sessionIdSchema } from '@/lib/validation'
+import { verifyGuestSessionToken } from '@/lib/guest-session'
 import { getAuthenticatedAccountScope } from '@/lib/supabase/server'
 import { logger } from '@/lib/logger'
 
@@ -11,7 +12,10 @@ export async function POST(req: NextRequest) {
     if (!accountScope) return apiError('UNAUTHORIZED', 'Sign in before linking a guest workspace.')
 
     const guestScope = req.headers.get('x-session-id')
-    const parsedGuestScope = sessionIdSchema.safeParse(guestScope)
+    const signedScope = verifyGuestSessionToken(guestScope)
+    const parsedGuestScope = signedScope
+      ? { success: true as const, data: signedScope }
+      : sessionIdSchema.safeParse(guestScope)
     if (!parsedGuestScope.success) return apiError('VALIDATION_ERROR', 'A valid guest session is required.')
 
     const { error } = await supabaseAdmin.rpc('claim_guest_session', {

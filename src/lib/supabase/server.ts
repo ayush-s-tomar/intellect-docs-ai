@@ -1,7 +1,9 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { env } from '@/lib/env'
-import { sessionScopeSchema } from '@/lib/validation'
+import { verifyGuestSessionToken } from '@/lib/guest-session'
+
+const GUEST_SESSION_COOKIE = 'askmydocs_guest_session'
 
 export function authConfigured(): boolean {
   return Boolean(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)
@@ -40,8 +42,9 @@ export async function resolveOwnerScope(candidate: unknown): Promise<string | nu
   const accountScope = await getAuthenticatedAccountScope()
   if (accountScope) return accountScope
 
-  // Account scopes are never accepted from caller input; they require a verified cookie.
-  if (typeof candidate === 'string' && candidate.startsWith('account:')) return null
-  const parsed = sessionScopeSchema.safeParse(candidate)
-  return parsed.success ? parsed.data : null
+  const verifiedScope = verifyGuestSessionToken(candidate)
+  if (!verifiedScope) return null
+  const cookieStore = await cookies()
+  if (cookieStore.get(GUEST_SESSION_COOKIE)?.value !== candidate) return null
+  return verifiedScope
 }
