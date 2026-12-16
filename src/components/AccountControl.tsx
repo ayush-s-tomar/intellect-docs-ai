@@ -17,14 +17,35 @@ export default function AccountControl() {
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.auth.getUser().then(({ data }) => setUser(data.user))
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    void supabase.auth.getUser()
+      .then(({ data }) => {
+        setUser(data.user)
+        if (data.user) setOpen(false)
+      })
+      .catch(() => setUser(null))
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null)
-      setNotice('')
-      setOpen(false)
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        setNotice('')
+        setError('')
+        setOpen(false)
+      }
     })
     return () => subscription.unsubscribe()
   }, [supabase])
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('auth') !== 'error') return
+
+    url.searchParams.delete('auth')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+    queueMicrotask(() => {
+      setError('This sign-in link could not be verified or has expired. Request a fresh one.')
+      setOpen(true)
+    })
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -59,27 +80,40 @@ export default function AccountControl() {
     }
   }, [open])
 
-  if (!supabase) return null
-
   const sendLink = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setBusy(true)
     setError('')
     setNotice('')
-    const { error: signInError } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-    })
-    setBusy(false)
-    if (signInError) setError('Could not send a sign-in link. Check the email and try again.')
-    else setNotice('Check your inbox for a secure sign-in link.')
+    try {
+      if (!supabase) {
+        setError('Email sign-in is not configured for this deployment.')
+        return
+      }
+      const { error: signInError } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      })
+      if (signInError) setError('Could not send a sign-in link. Check the email and try again.')
+      else setNotice('Check your inbox for a secure sign-in link.')
+    } catch {
+      setError('Could not reach the sign-in service. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   const signOut = async () => {
     setBusy(true)
-    const { error: signOutError } = await supabase.auth.signOut()
-    setBusy(false)
-    if (signOutError) setError('Sign-out failed. Please retry.')
+    try {
+      if (!supabase) return
+      const { error: signOutError } = await supabase.auth.signOut()
+      if (signOutError) setError('Sign-out failed. Please retry.')
+    } catch {
+      setError('Could not reach the sign-in service. Please retry.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -111,13 +145,19 @@ export default function AccountControl() {
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close sign in" className="rounded-md px-2 py-1 text-slate-400 hover:text-white">×</button>
             </div>
-            <form onSubmit={sendLink} className="space-y-3">
-              <label htmlFor="account-email" className="block text-xs font-medium text-slate-300">Email address</label>
-              <input ref={emailRef} id="account-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" className="w-full rounded-xl border border-white/10 bg-[#0a1118] px-4 py-3 text-sm text-white outline-none focus:border-[#b8f36b]/60" />
-              <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#b8f36b] px-4 py-3 text-sm font-semibold text-[#11170c] hover:bg-[#cafa9d] disabled:opacity-50">
-                {busy ? 'Sending link…' : 'Email me a sign-in link'}
-              </button>
-            </form>
+            {supabase ? (
+              <form onSubmit={sendLink} className="space-y-3">
+                <label htmlFor="account-email" className="block text-xs font-medium text-slate-300">Email address</label>
+                <input ref={emailRef} id="account-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" className="w-full rounded-xl border border-white/10 bg-[#0a1118] px-4 py-3 text-sm text-white outline-none focus:border-[#b8f36b]/60" />
+                <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#b8f36b] px-4 py-3 text-sm font-semibold text-[#11170c] hover:bg-[#cafa9d] disabled:opacity-50">
+                  {busy ? 'Sending link…' : 'Email me a sign-in link'}
+                </button>
+              </form>
+            ) : (
+              <p role="status" className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-sm leading-relaxed text-amber-200">
+                Email sign-in is not enabled on this deployment. Configure the Supabase URL and public publishable key, enable Email sign-in, and allow this site&apos;s <code>/auth/callback</code> URL in Supabase Redirect URLs.
+              </p>
+            )}
             {notice && <p role="status" className="mt-4 rounded-lg border border-[#b8f36b]/20 bg-[#b8f36b]/5 p-3 text-sm text-[#cafa9d]">{notice}</p>}
             {error && <p role="alert" className="mt-4 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-300">{error}</p>}
             <p className="mt-4 text-xs leading-relaxed text-slate-500">Account documents are kept until you delete them. Guest documents expire after 14 days.</p>

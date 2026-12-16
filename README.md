@@ -60,7 +60,7 @@ Most "chat with your PDF" demos either hallucinate past the source or hide why a
 - Multi-turn follow-ups (the last 6 messages resolve references such as "it")
 - Searchable, paginated document library with rename, upload date, byte size, deletion confirmation, and guest-workspace clearing
 - One-click sample document, example-question chips, chat export, and an eval dashboard with JSON/CSV export at `/eval`
-- Guest workspaces need no signup; optional Supabase email-link accounts persist documents across devices
+- Guest workspaces need no signup; optional Supabase email-link accounts persist documents across devices, with clear setup guidance when auth is not configured
 
 ## Tech stack
 
@@ -274,6 +274,8 @@ UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
    - `https://your-production-host/auth/callback`
 
    The browser sends a magic link; clicking it exchanges the code at `/auth/callback`. Only the public publishable key belongs in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Keep `SUPABASE_SERVICE_ROLE_KEY` server-only. To enable auth on an existing project, run the updated `supabase/schema.sql` in the SQL editor so the restricted claim function is created. Account data is retained until deleted; guest documents expire after 14 days.
+
+   If the sign-in dialog says email sign-in is not enabled, the deployment is missing its Supabase URL or public publishable key, or the Email provider / callback redirect is not configured. Add the public settings to the hosting environment, allow the exact production `/auth/callback` URL in Supabase, and redeploy. A failed or expired magic link returns to a dialog with a retry message.
 
 4. Start the app and run the checks:
 
