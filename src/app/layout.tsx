@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 const SITE_URL = "https://intellect-docs-ai.vercel.app";
-const TITLE = "AskMyDocs: AI Document Q&A with Cited Answers";
+const TITLE = "AskMyDocs: RAG Chatbot for Cited Document Answers";
 const DESCRIPTION =
-  "Upload a document and ask questions in plain English. Every answer cites the exact chunks it came from, with real cosine similarity. Hybrid search (pgvector + full-text, RRF), built-in eval, no signup.";
+  "A trustworthy RAG chatbot for PDFs and documents. Ask questions, get grounded answers with citations, and verify the exact source passages.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -26,9 +26,13 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   applicationName: "AskMyDocs",
   keywords: [
-    "RAG",
+    "RAG chatbot",
+    "retrieval augmented generation",
+    "AI document chatbot",
     "document Q&A",
     "chat with PDF",
+    "PDF question answering",
+    "grounded AI answers",
     "hybrid search",
     "pgvector",
     "reciprocal rank fusion",
@@ -38,6 +42,7 @@ export const metadata: Metadata = {
     "AI document assistant",
     "cited answers",
   ],
+  category: "technology",
   authors: [{ name: "Ayush Singh Tomar", url: "https://ayush-s-tomar.vercel.app" }],
   creator: "Ayush Singh Tomar",
   alternates: { canonical: "/" },
@@ -68,6 +73,12 @@ const jsonLd = {
   name: "AskMyDocs",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
+  featureList: [
+    "RAG document question answering",
+    "Hybrid vector and full-text search",
+    "Source citations and similarity scores",
+    "Streaming AI answers",
+  ],
   url: SITE_URL,
   description: DESCRIPTION,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
