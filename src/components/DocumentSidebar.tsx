@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 interface Document {
   id: string
@@ -21,11 +21,12 @@ const formatSize = (bytes?: number | null) => {
 }
 
 export default function DocumentSidebar({
-  sidebarOpen, documents, selectedDocIds, uploading, uploadProgress, isGuest,
-  onClose, onUpload, onTrySample, onClearAll, onToggleDocSelection, onDeleteDocument, onRenameDocument,
+  sidebarOpen, documents, documentsError, selectedDocIds, uploading, uploadProgress, isGuest,
+  onClose, onUpload, onTrySample, onRetryDocuments, onClearAll, onToggleDocSelection, onDeleteDocument, onRenameDocument,
 }: {
   sidebarOpen: boolean
   documents: Document[]
+  documentsError: boolean
   selectedDocIds: string[]
   uploading: boolean
   uploadProgress: string
@@ -33,6 +34,7 @@ export default function DocumentSidebar({
   onClose: () => void
   onUpload: (event: React.ChangeEvent<HTMLInputElement>) => void
   onTrySample: () => void
+  onRetryDocuments: () => void
   onClearAll: () => Promise<boolean>
   onToggleDocSelection: (id: string) => void
   onDeleteDocument: (id: string) => Promise<boolean>
@@ -45,6 +47,9 @@ export default function DocumentSidebar({
   const [renaming, setRenaming] = useState<Document | null>(null)
   const [nameDraft, setNameDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const busyRef = useRef(false)
+  const dialogOpen = Boolean(deleting || clearOpen || renaming)
 
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase()
@@ -60,6 +65,48 @@ export default function DocumentSidebar({
     date.setDate(date.getDate() + addDays)
     return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   }
+
+  useEffect(() => {
+    busyRef.current = busy
+  }, [busy])
+
+  useEffect(() => {
+    if (!dialogOpen) return
+    const root = dialogRef.current
+    if (!root) return
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const getFocusable = () => Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'))
+    getFocusable()[0]?.focus()
+
+    const handleDialogKeys = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (busyRef.current) return
+        setDeleting(null)
+        setClearOpen(false)
+        setRenaming(null)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusable = getFocusable()
+      if (focusable.length === 0) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    window.addEventListener('keydown', handleDialogKeys)
+    return () => {
+      window.removeEventListener('keydown', handleDialogKeys)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [dialogOpen])
 
   const confirmDelete = async () => {
     if (!deleting) return
@@ -78,10 +125,10 @@ export default function DocumentSidebar({
   }
 
   const confirmDialog = (title: string, body: string, action: () => void, actionLabel: string, close: () => void) => (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
-      <section role="alertdialog" aria-modal="true" aria-labelledby="document-dialog-title" className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111923] p-5 shadow-2xl">
+      <div ref={dialogRef} className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="document-dialog-title" aria-describedby="document-dialog-description" className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111923] p-5 shadow-2xl">
         <h2 id="document-dialog-title" className="text-base font-semibold text-white">{title}</h2>
-        <p className="mt-2 text-sm text-slate-400">{body}</p>
+        <p id="document-dialog-description" className="mt-2 text-sm text-slate-400">{body}</p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={close} disabled={busy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Cancel</button>
           <button type="button" onClick={action} disabled={busy} className="rounded-lg border border-red-500/30 bg-red-500/15 px-3 py-2 text-xs font-semibold text-red-300">{busy ? 'Working…' : actionLabel}</button>
@@ -122,7 +169,8 @@ export default function DocumentSidebar({
           </div>
           {isGuest && <p className="mb-3 rounded-lg border border-amber-500/15 bg-amber-500/5 px-3 py-2 text-[11px] leading-relaxed text-amber-200/80">Guest data automatically expires 14 days after upload. Each file shows its expiry date.</p>}
           {documents.length > 0 && <label className="block mb-3"><span className="sr-only">Search documents</span><input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0) }} placeholder="Filter documents…" className="w-full rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-emerald-500/40 focus:outline-none" /></label>}
-          {documents.length === 0 && <div className="text-center py-8"><p className="text-xs text-slate-400">No documents yet.</p><p className="text-xs text-slate-500 mt-1">Upload a .txt, .md or .pdf to begin.</p></div>}
+          {documentsError && <div role="alert" className="mb-3 rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-3 text-xs text-red-200"><p>Couldn’t load your documents.</p><button type="button" onClick={onRetryDocuments} className="mt-2 rounded border border-red-400/30 px-2 py-1 text-red-100 hover:bg-red-500/10">Try again</button></div>}
+          {documents.length === 0 && !documentsError && <div className="text-center py-8"><p className="text-xs text-slate-400">No documents yet.</p><p className="text-xs text-slate-500 mt-1">Upload a .txt, .md or .pdf to begin.</p></div>}
           {documents.length > 0 && filtered.length === 0 && <p className="py-6 text-center text-xs text-slate-500">No documents match that filter.</p>}
           <div className="space-y-2">
             {visible.map(doc => {
@@ -132,9 +180,9 @@ export default function DocumentSidebar({
                   <button type="button" aria-pressed={selected} onClick={() => onToggleDocSelection(doc.id)} className="flex flex-1 min-w-0 gap-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 rounded">
                     <span aria-hidden="true" className={`mt-0.5 w-3.5 h-3.5 rounded border flex-shrink-0 flex items-center justify-center ${selected ? 'bg-emerald-500 border-emerald-500' : 'border-slate-600'}`}>{selected && <svg className="w-2 h-2 text-black" viewBox="0 0 12 12"><path d="M10 3L5 8.5 2 5.5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round"/></svg>}</span>
                     <span className="flex flex-col min-w-0"><span className="text-xs text-slate-300 break-words group-hover:text-white">{getFileIcon(doc.name)} {doc.name}</span>
-                      <span className="text-[10px] text-slate-500 mt-1">Uploaded {dateLabel(doc.created_at) ?? 'date unavailable'} · {formatSize(doc.size_bytes)}</span>
+                      <span className="text-[10px] text-slate-400 mt-1">Uploaded {dateLabel(doc.created_at) ?? 'date unavailable'} · {formatSize(doc.size_bytes)}</span>
                       {doc.word_count && doc.chunk_count ? <span className="text-[11px] text-slate-400 mt-0.5">{doc.word_count.toLocaleString()} words · {doc.chunk_count} chunks</span> : doc.chunk_count !== undefined ? <span className="text-[11px] text-slate-400 mt-0.5">{doc.chunk_count} chunks indexed</span> : null}
-                      {isGuest && dateLabel(doc.created_at, 14) && <span className="text-[10px] text-amber-300/70 mt-0.5">Expires {dateLabel(doc.created_at, 14)}</span>}
+                      {isGuest && dateLabel(doc.created_at, 14) && <span className="text-[10px] text-amber-200 mt-0.5">Expires {dateLabel(doc.created_at, 14)}</span>}
                       {doc.summary && <span className="text-[11px] text-slate-500 mt-1 leading-relaxed line-clamp-2">{doc.summary}</span>}
                     </span>
                   </button>
@@ -150,7 +198,7 @@ export default function DocumentSidebar({
 
       {deleting && confirmDialog('Delete document?', `“${deleting.name}” and its indexed chunks will be permanently removed.`, () => void confirmDelete(), 'Delete document', () => setDeleting(null))}
       {clearOpen && confirmDialog('Clear guest workspace?', `This permanently removes all ${documents.length} documents, indexed chunks, and feedback in this guest workspace. This cannot be undone.`, () => void confirmClear(), 'Clear workspace', () => setClearOpen(false))}
-      {renaming && <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4"><form onSubmit={saveRename} role="dialog" aria-modal="true" aria-labelledby="rename-title" className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111923] p-5 shadow-2xl"><h2 id="rename-title" className="text-base font-semibold text-white">Rename document</h2><label htmlFor="document-rename" className="mt-3 block text-xs text-slate-400">Document name</label><input id="document-rename" autoFocus maxLength={160} required value={nameDraft} onChange={event => setNameDraft(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500/50 focus:outline-none"/><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setRenaming(null)} disabled={busy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Cancel</button><button type="submit" disabled={busy || !nameDraft.trim()} className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">{busy ? 'Saving…' : 'Save name'}</button></div></form></div>}
+      {renaming && <div ref={dialogRef} className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4"><form onSubmit={saveRename} role="dialog" aria-modal="true" aria-labelledby="rename-title" className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111923] p-5 shadow-2xl"><h2 id="rename-title" className="text-base font-semibold text-white">Rename document</h2><label htmlFor="document-rename" className="mt-3 block text-xs text-slate-400">Document name</label><input id="document-rename" autoFocus maxLength={160} required value={nameDraft} onChange={event => setNameDraft(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500/50 focus:outline-none"/><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setRenaming(null)} disabled={busy} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Cancel</button><button type="submit" disabled={busy || !nameDraft.trim()} className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">{busy ? 'Saving…' : 'Save name'}</button></div></form></div>}
     </>
   )
 }

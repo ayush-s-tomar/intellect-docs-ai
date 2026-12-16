@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 const BATCH = 200
+const MAX_BATCHES_PER_RUN = 20
 
 function authorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET
@@ -45,38 +46,47 @@ export async function GET(req: NextRequest) {
     }
     const feedbackDeleted = oldFeedback?.length ?? 0
 
-    const { data: expired, error: selectError } = await supabaseAdmin
-      .from('documents')
-      .select('id')
-      .lt('created_at', cutoff)
-      .not('session_id', 'like', 'account:%')
-      .limit(BATCH)
+    let deleted = 0
+    let batches = 0
 
-    if (selectError) {
-      logger.error('cleanup', 'Select failed', { error: selectError.message })
-      return apiError('UPSTREAM_ERROR', 'Cleanup failed')
+    while (batches < MAX_BATCHES_PER_RUN) {
+      const { data: expired, error: selectError } = await supabaseAdmin
+        .from('documents')
+        .select('id')
+        .lt('created_at', cutoff)
+        .not('session_id', 'like', 'account:%')
+        .limit(BATCH)
+
+      if (selectError) {
+        logger.error('cleanup', 'Select failed', { error: selectError.message, deleted })
+        return apiError('UPSTREAM_ERROR', 'Cleanup failed')
+      }
+
+      const ids = (expired ?? []).map(d => d.id)
+      if (ids.length === 0) break
+
+      // Chunks first, so nothing is orphaned even without ON DELETE CASCADE.
+      const { error: chunkError } = await supabaseAdmin.from('chunks').delete().in('document_id', ids)
+      if (chunkError) {
+        logger.error('cleanup', 'Chunk delete failed', { error: chunkError.message, batch: batches })
+        return apiError('UPSTREAM_ERROR', 'Cleanup failed')
+      }
+
+      const { error: docError } = await supabaseAdmin.from('documents').delete().in('id', ids)
+      if (docError) {
+        logger.error('cleanup', 'Document delete failed', { error: docError.message, batch: batches })
+        return apiError('UPSTREAM_ERROR', 'Cleanup failed')
+      }
+
+      deleted += ids.length
+      batches += 1
     }
 
-    const ids = (expired ?? []).map(d => d.id)
-    if (ids.length === 0) {
-      return apiSuccess({ deleted: 0, feedbackDeleted, cutoff })
-    }
-
-    // Chunks first, so nothing is orphaned even without ON DELETE CASCADE.
-    const { error: chunkError } = await supabaseAdmin.from('chunks').delete().in('document_id', ids)
-    if (chunkError) {
-      logger.error('cleanup', 'Chunk delete failed', { error: chunkError.message })
-      return apiError('UPSTREAM_ERROR', 'Cleanup failed')
-    }
-
-    const { error: docError } = await supabaseAdmin.from('documents').delete().in('id', ids)
-    if (docError) {
-      logger.error('cleanup', 'Document delete failed', { error: docError.message })
-      return apiError('UPSTREAM_ERROR', 'Cleanup failed')
-    }
-
-    logger.info('cleanup', 'Expired data deleted', { deleted: ids.length, feedbackDeleted, cutoff })
-    return apiSuccess({ deleted: ids.length, feedbackDeleted, cutoff })
+    const backlogMayRemain = batches === MAX_BATCHES_PER_RUN
+    logger.info('cleanup', 'Expired data cleanup completed', {
+      deleted, feedbackDeleted, cutoff, batches, backlogMayRemain,
+    })
+    return apiSuccess({ deleted, feedbackDeleted, cutoff, backlogMayRemain })
   } catch (err) {
     return handleApiError(err, 'cleanup')
   }
