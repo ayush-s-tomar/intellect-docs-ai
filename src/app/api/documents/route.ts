@@ -68,47 +68,25 @@ export async function DELETE(req: NextRequest) {
       if (ownerScope.startsWith('account:')) {
         return apiError('VALIDATION_ERROR', 'Bulk clear is available only for guest workspaces. Delete account documents individually.')
       }
-      const { error: feedbackError } = await supabaseAdmin.from('feedback').delete().eq('session_id', ownerScope)
-      if (feedbackError) {
-        logger.error('documents', 'Guest feedback clear failed', { error: feedbackError.message })
-        return apiError('UPSTREAM_ERROR', 'Could not clear the guest workspace. Please retry.')
-      }
-      const { error: chunksError } = await supabaseAdmin.from('chunks').delete().eq('session_id', ownerScope)
-      if (chunksError) {
-        logger.error('documents', 'Guest chunks clear failed', { error: chunksError.message })
-        return apiError('UPSTREAM_ERROR', 'Could not clear the guest workspace. Please retry.')
-      }
-      const { error: documentsError } = await supabaseAdmin.from('documents').delete().eq('session_id', ownerScope)
-      if (documentsError) {
-        logger.error('documents', 'Guest documents clear failed', { error: documentsError.message })
+      const { error } = await supabaseAdmin.rpc('clear_guest_workspace', { p_session_id: ownerScope })
+      if (error) {
+        logger.error('documents', 'Guest workspace clear failed', { error: error.message })
         return apiError('UPSTREAM_ERROR', 'Could not clear the guest workspace. Please retry.')
       }
       logger.info('documents', 'Guest workspace cleared')
       return apiSuccess({ cleared: true })
     }
 
-    const session = ownerScope
     const documentId = parsed.data.id
-    const { data: owned, error: lookupError } = await supabaseAdmin
-      .from('documents').select('id').eq('id', documentId).eq('session_id', session).maybeSingle()
-    if (lookupError) {
-      logger.error('documents', 'Delete lookup failed', { error: lookupError.message, documentId })
+    const { data: deleted, error } = await supabaseAdmin.rpc('delete_owned_document', {
+      p_document_id: documentId,
+      p_session_id: ownerScope,
+    })
+    if (error) {
+      logger.error('documents', 'Atomic document delete failed', { error: error.message, documentId })
       return apiError('UPSTREAM_ERROR', 'Failed to delete document')
     }
-    if (!owned) return apiError('NOT_FOUND', 'Document not found')
-
-    const { error: chunksError } = await supabaseAdmin
-      .from('chunks').delete().eq('document_id', documentId).eq('session_id', session)
-    if (chunksError) {
-      logger.error('documents', 'Chunk delete failed', { error: chunksError.message, documentId })
-      return apiError('UPSTREAM_ERROR', 'Failed to delete document')
-    }
-    const { error: docError } = await supabaseAdmin
-      .from('documents').delete().eq('id', documentId).eq('session_id', session)
-    if (docError) {
-      logger.error('documents', 'Document delete failed', { error: docError.message, documentId })
-      return apiError('UPSTREAM_ERROR', 'Failed to delete document')
-    }
+    if (!deleted) return apiError('NOT_FOUND', 'Document not found')
     logger.info('documents', 'Document deleted', { documentId })
     return apiSuccess({ deleted: true })
   } catch (err) {

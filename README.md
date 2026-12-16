@@ -268,13 +268,14 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 UPSTASH_REDIS_REST_URL=your_upstash_rest_url
 UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
+GUEST_SESSION_SECRET=your_long_random_guest_session_secret
 ```
 
-3. Add a long random `CRON_SECRET` to `.env.local` (and to Vercel for production); the scheduled guest-data cleanup fails closed when this secret is missing. For optional authentication, open Supabase **Authentication → Providers → Email** and enable email sign-in. Set the Supabase Site URL to your app origin and add these **Redirect URLs**:
+3. Add long random `GUEST_SESSION_SECRET` and `CRON_SECRET` values to `.env.local` (and to Vercel for production). `GUEST_SESSION_SECRET` signs guest workspace tokens; `CRON_SECRET` authenticates scheduled cleanup. For optional authentication, open Supabase **Authentication → Providers → Email** and enable email sign-in. Set the Supabase Site URL to your app origin and add these **Redirect URLs**:
    - `http://localhost:3000/auth/callback`
    - `https://your-production-host/auth/callback`
 
-   The browser sends a magic link; clicking it exchanges the code at `/auth/callback`. Only the public publishable key belongs in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Keep `SUPABASE_SERVICE_ROLE_KEY` server-only. To enable auth on an existing project, run the updated `supabase/schema.sql` in the SQL editor so the restricted claim function is created. Account data is retained until deleted; guest documents expire after 14 days.
+   The browser sends a magic link; clicking it exchanges the code at `/auth/callback`. Only the public publishable key belongs in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Keep `SUPABASE_SERVICE_ROLE_KEY` server-only. To enable auth on an existing project, run the updated `supabase/schema.sql` and the latest migration in `supabase/migrations/` so the restricted claim and atomic workspace functions are created. Account data is retained until deleted; guest documents expire after 14 days.
 
    If the sign-in dialog says email sign-in is not enabled, the deployment is missing its Supabase URL or public publishable key, or the Email provider / callback redirect is not configured. Add the public settings to the hosting environment, allow the exact production `/auth/callback` URL in Supabase, and redeploy. A failed or expired magic link returns to a dialog with a retry message.
 
@@ -293,14 +294,14 @@ npm run build
 
 ## Deployment
 
-Deployed on Vercel. Set the required environment variables above in the project settings, including `CRON_SECRET` so the scheduled guest-data cleanup can authenticate. The cleanup processes up to 4,000 expired documents per run; its logs report when a larger backlog may remain for the next daily run. For optional account mode, also set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, enable Supabase Email auth, and add the production `/auth/callback` URL to Supabase Redirect URLs. For the Supabase keep-alive, add a repository secret `APP_HEALTH_URL` pointing at `/api/health`, and add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as repository secrets for the Redis keep-alive.
+Deployed on Vercel. Set the required environment variables above in the project settings, including `GUEST_SESSION_SECRET` and `CRON_SECRET`. The cleanup processes up to 4,000 expired documents per run; its logs report when a larger backlog may remain for the next daily run. For optional account mode, also set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, enable Supabase Email auth, and add the production `/auth/callback` URL to Supabase Redirect URLs. For the Supabase keep-alive, add a repository secret `APP_HEALTH_URL` pointing at `/api/health`, and add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as repository secrets for the Redis keep-alive.
 
 ## Known limitations
 
 - Aggregate questions ("list every name in the document") need more than top-5 chunk retrieval can provide.
 - The eval is still self-graded and run against one document at a time; scores vary by about a point between runs. Citation range checks do not verify semantic support.
 - The free Groq tier caps usage at a daily token limit; each eval run uses a large share of it, so the demo can be unavailable until the next day.
-- Guest session ids are bearer tokens, not authentication; guest documents expire after 14 days. Optional account scopes require a verified Supabase cookie and persist until deletion.
+- Guest sessions now use server-signed, HttpOnly-cookie-backed tokens that prevent forged or modified workspace scopes; a stolen valid token remains bearer access and guest documents expire after 14 days. Optional account scopes require a verified Supabase cookie and persist until deletion.
 - PDF text extraction happens in the browser, so scanned (image-only) PDFs are not supported. The PDF.js worker is self-hosted by the build.
 
 ## Roadmap
