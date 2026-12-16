@@ -181,7 +181,7 @@ export default function Home() {
 
         uploadFile = new File(
           [textContent],
-          file.name.replace('.pdf', '.txt'),
+          file.name.replace(/\.pdf$/i, '.txt'),
           { type: 'text/plain' }
         )
       }
@@ -628,7 +628,7 @@ export default function Home() {
           </div>
         </header>
 
-        <section aria-label="Conversation" className="app-workspace flex-1 overflow-y-auto px-3 sm:px-6 py-6">
+        <section aria-label="Conversation" aria-busy={loading} className="app-workspace flex-1 overflow-y-auto px-3 sm:px-6 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
             {messages.length === 1 && documents.length === 0 && (
               <div className="app-intro rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-6 sm:px-8 sm:py-8">
@@ -753,7 +753,7 @@ export default function Home() {
                               <span className="text-[11px] text-emerald-400 uppercase tracking-wider flex items-center gap-2">
                                 Chunk {si + 1}
                                 {src.document_name && <span className="max-w-[180px] truncate normal-case tracking-normal text-slate-400" title={src.document_name}>· {src.document_name}</span>}
-                                {src.similarity && (
+                                {src.similarity !== null && src.similarity !== undefined && (
                                   <span className="flex items-center gap-1.5 normal-case tracking-normal">
                                     <span className="w-12 h-1 bg-slate-800 rounded-full overflow-hidden">
                                       <span
@@ -827,6 +827,7 @@ export default function Home() {
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
+              maxLength={20000}
               placeholder={selectedDocIds.length === 0 ? "Select a document first..." : "Ask anything about your document..."}
               disabled={loading || selectedDocIds.length === 0}
               className="flex-1 bg-[#0d0d14] border border-slate-800 text-slate-200 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-emerald-500/40 input-glow placeholder:text-slate-400 disabled:opacity-40 transition-colors"
@@ -844,6 +845,7 @@ export default function Home() {
             {' · '}
             <span><kbd className="rounded border border-slate-700 px-1 py-0.5 text-[10px]">Ctrl/⌘ K</kbd> focuses the composer</span>
             {hasConversationHistory && ' · remembers recent conversation'}
+            {input.length > 0 && <span className={input.length > 19000 ? 'text-amber-300' : ''}> · {input.length.toLocaleString()}/20,000</span>}
           </p>
         </footer>
       </main>
