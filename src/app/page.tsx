@@ -58,11 +58,13 @@ export default function Home() {
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<string>('')
   const [documents, setDocuments] = useState<Document[]>([])
+  const [documentsError, setDocumentsError] = useState(false)
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [expandedSource, setExpandedSource] = useState<number | null>(null)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [toasts, setToasts] = useState<ToastItem[]>([])
+  const [chatAnnouncement, setChatAnnouncement] = useState('')
   const toastId = useRef(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLInputElement>(null)
@@ -96,13 +98,14 @@ export default function Home() {
       const data: ApiResponse<Document[]> = await res.json()
       if (data.success) {
         setDocuments(data.data)
+        setDocumentsError(false)
       } else {
         console.error('Failed to fetch documents:', data.error)
-        setDocuments([])
+        setDocumentsError(true)
       }
     } catch (err) {
       console.error('Failed to fetch documents:', err)
-      setDocuments([])
+      setDocumentsError(true)
     }
   }, [sessionId])
 
@@ -442,6 +445,7 @@ export default function Home() {
     setMessages(prev => [...prev, userMsg])
     setInput('')
     setLoading(true)
+    setChatAnnouncement('AskMyDocs is preparing an answer.')
 
     try {
       const res = await fetch('/api/chat', {
@@ -455,6 +459,7 @@ export default function Home() {
       })
 
       if (res.status === 429) {
+        setChatAnnouncement('The request limit was reached. Please wait before trying again.')
         showToast('Too many requests. Please wait a minute before asking again.', 'warning', 5000)
         setLoading(false)
         return
@@ -464,6 +469,7 @@ export default function Home() {
         const data: ApiResponse<never> = await res.json()
         const message = !data.success ? data.error : 'Something went wrong.'
         const isDailyLimit = /daily token limit/i.test(message)
+        setChatAnnouncement('AskMyDocs could not complete the answer.')
         setMessages(prev => [
           ...prev,
           { role: 'assistant', content: isDailyLimit ? `⏳ Demo limit reached. ${message}` : `❌ ${message}` },
@@ -516,8 +522,10 @@ export default function Home() {
           }
         }
       }
+      setChatAnnouncement('Answer complete.')
     } catch (err) {
       console.error('Chat request failed:', err)
+      setChatAnnouncement('The answer could not be completed. Please try again.')
       setMessages(prev => [
         ...prev,
         { role: 'assistant', content: '❌ Something went wrong. Please try again.' },
@@ -540,6 +548,7 @@ export default function Home() {
       <DocumentSidebar
         sidebarOpen={sidebarOpen}
         documents={documents}
+        documentsError={documentsError}
         selectedDocIds={selectedDocIds}
         uploading={uploading}
         uploadProgress={uploadProgress}
@@ -547,6 +556,7 @@ export default function Home() {
         onClose={() => setSidebarOpen(false)}
         onUpload={handleUpload}
         onTrySample={handleTrySample}
+        onRetryDocuments={() => void fetchDocuments()}
         onClearAll={handleClearAll}
         onToggleDocSelection={toggleDocSelection}
         onDeleteDocument={handleDeleteDocument}
@@ -618,7 +628,7 @@ export default function Home() {
           </div>
         </header>
 
-        <section className="app-workspace flex-1 overflow-y-auto px-3 sm:px-6 py-6">
+        <section aria-label="Conversation" className="app-workspace flex-1 overflow-y-auto px-3 sm:px-6 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
             {messages.length === 1 && documents.length === 0 && (
               <div className="app-intro rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-5 py-6 sm:px-8 sm:py-8">
@@ -777,8 +787,9 @@ export default function Home() {
             ))}
 
             {loading && (
-              <div className="flex justify-start">
+              <div role="status" aria-live="polite" aria-atomic="true" className="flex justify-start">
                 <div className="glass-card border border-slate-800/60 rounded-xl px-5 py-4">
+                  <span className="sr-only">{chatAnnouncement}</span>
                   <div className="flex items-center gap-2">
                     <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '0ms' }} />
                     <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -787,6 +798,8 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            {!loading && chatAnnouncement && <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{chatAnnouncement}</p>}
 
             <div ref={messagesEndRef} />
           </div>

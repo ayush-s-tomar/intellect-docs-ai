@@ -269,7 +269,7 @@ UPSTASH_REDIS_REST_URL=your_upstash_rest_url
 UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
 ```
 
-3. For optional authentication, open Supabase **Authentication → Providers → Email** and enable email sign-in. Set the Supabase Site URL to your app origin and add these **Redirect URLs**:
+3. Add a long random `CRON_SECRET` to `.env.local` (and to Vercel for production); the scheduled guest-data cleanup fails closed when this secret is missing. For optional authentication, open Supabase **Authentication → Providers → Email** and enable email sign-in. Set the Supabase Site URL to your app origin and add these **Redirect URLs**:
    - `http://localhost:3000/auth/callback`
    - `https://your-production-host/auth/callback`
 
@@ -292,7 +292,7 @@ npm run build
 
 ## Deployment
 
-Deployed on Vercel. Set the required environment variables above in the project settings. For optional account mode, also set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, enable Supabase Email auth, and add the production `/auth/callback` URL to Supabase Redirect URLs. For the Supabase keep-alive, add a repository secret `APP_HEALTH_URL` pointing at `/api/health`, and add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as repository secrets for the Redis keep-alive.
+Deployed on Vercel. Set the required environment variables above in the project settings, including `CRON_SECRET` so the scheduled guest-data cleanup can authenticate. The cleanup processes up to 4,000 expired documents per run; its logs report when a larger backlog may remain for the next daily run. For optional account mode, also set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, enable Supabase Email auth, and add the production `/auth/callback` URL to Supabase Redirect URLs. For the Supabase keep-alive, add a repository secret `APP_HEALTH_URL` pointing at `/api/health`, and add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as repository secrets for the Redis keep-alive.
 
 ## Known limitations
 

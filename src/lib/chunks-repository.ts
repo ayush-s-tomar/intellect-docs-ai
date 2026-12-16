@@ -31,20 +31,16 @@ export async function searchChunksHybrid(params: SearchParams): Promise<ChunkRes
 
   if (error) {
     logger.error('chunks-repository', 'Hybrid search RPC failed', { error: error.message, sessionId })
+    // Degrade to vector-ranked results only. Never substitute arbitrary rows
+    // from the selected documents: that would make irrelevant text look like evidence.
+    return searchChunksVectorOnly({ queryEmbedding, matchCount, sessionId, docIds })
   }
 
   // Drop rows with empty content so blanks never leak into the LLM context.
   const usable = ((data ?? []) as ChunkResult[]).filter(c => c.content && c.content.trim().length > 0)
-  if (usable.length > 0) return usable
-
-  // Degraded path (RPC failure, or no rows at all): return the first N chunks
-  // of the selected documents, unranked. Logged so it is visible, never silent.
-  logger.warn('chunks-repository', 'Hybrid search returned no usable content, falling back', {
-    sessionId,
-    docIds,
-    rawResultCount: data?.length ?? 0,
-  })
-  return fallbackFetchChunks(sessionId, docIds, matchCount)
+  // An empty successful search is a genuine no-match, not a reason to expose
+  // the first N chunks without relevance ranking.
+  return usable
 }
 
 export async function searchChunksVectorOnly(params: Omit<SearchParams, 'queryText'>): Promise<ChunkResult[]> {
@@ -59,29 +55,10 @@ export async function searchChunksVectorOnly(params: Omit<SearchParams, 'queryTe
 
   if (error) {
     logger.error('chunks-repository', 'Vector search RPC failed', { error: error.message, sessionId })
+    throw new Error('Ranked document search is temporarily unavailable.')
   }
 
-  return (chunks || []) as ChunkResult[]
-}
-
-async function fallbackFetchChunks(
-  sessionId: string,
-  docIds: number[],
-  limit: number
-): Promise<ChunkResult[]> {
-  const { data, error } = await supabaseAdmin
-    .from('chunks')
-    .select('content, document_id')
-    .in('document_id', docIds.length ? docIds : [-1])
-    .eq('session_id', sessionId)
-    .limit(limit)
-
-  if (error) {
-    logger.error('chunks-repository', 'Fallback fetch failed', { error: error.message, sessionId })
-    return []
-  }
-
-  return (data || []) as ChunkResult[]
+  return ((chunks || []) as ChunkResult[]).filter(c => c.content && c.content.trim().length > 0)
 }
 
 // Each excerpt is labelled [Chunk N] in the same order the UI lists its
@@ -99,7 +76,7 @@ export function chunksToContext(chunks: ChunkResult[]): string {
 // similarity to the query (pgvector, 0-100). It is NOT the RRF score: RRF
 // scores are rank-based and nearly identical across the top results, so they
 // say how results were ordered, not how close each one is. Chunks with no
-// embedding similarity (e.g. the unranked fallback path) show null.
+// embedding similarity show null.
 export function chunksToSources(chunks: ChunkResult[]) {
   return chunks.map(c => ({
     content: c.content,
