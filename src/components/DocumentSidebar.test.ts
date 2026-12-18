@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import DocumentSidebar from './DocumentSidebar'
 
-function renderSidebar(sessionReady: boolean): string {
+function renderSidebar(sessionReady: boolean, sessionError = false): string {
   return renderToStaticMarkup(React.createElement(DocumentSidebar, {
     sidebarOpen: false,
     documents: [],
@@ -13,9 +13,11 @@ function renderSidebar(sessionReady: boolean): string {
     uploadProgress: '',
     isGuest: true,
     sessionReady,
+    sessionError,
     onClose: vi.fn(),
     onUpload: vi.fn(),
     onTrySample: vi.fn(),
+    onRetrySession: vi.fn(),
     onRetryDocuments: vi.fn(),
     onClearAll: vi.fn(async () => true),
     onToggleDocSelection: vi.fn(),
@@ -24,20 +26,35 @@ function renderSidebar(sessionReady: boolean): string {
   }))
 }
 
-describe('DocumentSidebar sample action', () => {
-  it('stays disabled with a clear loading label until the guest session is ready', () => {
+describe('DocumentSidebar workspace readiness', () => {
+  it('keeps uploads and sample disabled while the guest session initializes', () => {
     const html = renderSidebar(false)
-    const button = html.match(/<button([^>]*)>Preparing workspace…<\/button>/)
+    const sampleButton = html.match(/<button([^>]*)>Preparing workspace…<\/button>/)
+    const uploadInput = html.match(/<input[^>]*type="file"[^>]*>/)
 
-    expect(button).not.toBeNull()
-    expect(button?.[1]).toContain('disabled=""')
+    expect(sampleButton).not.toBeNull()
+    expect(sampleButton?.[1]).toContain('disabled=""')
+    expect(uploadInput?.[0]).toContain('disabled=""')
   })
 
-  it('enables the sample action after the guest session is ready', () => {
-    const html = renderSidebar(true)
-    const button = html.match(/<button([^>]*)>Try the sample<\/button>/)
+  it('shows retry controls after session initialization fails without enabling upload', () => {
+    const html = renderSidebar(false, true)
+    const retryButton = html.match(/<button([^>]*)>Retry workspace setup<\/button>/)
+    const uploadInput = html.match(/<input[^>]*type="file"[^>]*>/)
 
-    expect(button).not.toBeNull()
-    expect(button?.[1]).not.toContain('disabled=""')
+    expect(html).toContain('Couldn’t start your private workspace.')
+    expect(retryButton).not.toBeNull()
+    expect(retryButton?.[1]).not.toContain('disabled=""')
+    expect(uploadInput?.[0]).toContain('disabled=""')
+  })
+
+  it('enables upload and the sample action after the guest session is ready', () => {
+    const html = renderSidebar(true)
+    const sampleButton = html.match(/<button([^>]*)>Try the sample<\/button>/)
+    const uploadInput = html.match(/<input[^>]*type="file"[^>]*>/)
+
+    expect(sampleButton).not.toBeNull()
+    expect(sampleButton?.[1]).not.toContain('disabled=""')
+    expect(uploadInput?.[0]).not.toContain('disabled=""')
   })
 })

@@ -20,7 +20,7 @@ const rankLabel = (r: number | null) => (r === null ? 'miss' : `#${r}`)
 const rankColor = (r: number | null) => (r === null ? 'text-red-400' : r === 1 ? 'text-emerald-400' : 'text-blue-400')
 
 export default function RetrievalEvalPage() {
-  const sessionId = useSessionId()
+  const { sessionId } = useSessionId()
   const [docs, setDocs] = useState<Doc[]>([])
   const [documentId, setDocumentId] = useState('')
   const [running, setRunning] = useState(false)

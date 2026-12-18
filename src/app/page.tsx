@@ -50,7 +50,7 @@ const HANDBOOK_QUESTIONS = [
 ]
 
 export default function Home() {
-  const sessionId = useSessionId()
+  const { sessionId, sessionError, retrySession } = useSessionId()
 
   const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE])
   const [input, setInput] = useState('')
@@ -156,6 +156,18 @@ export default function Home() {
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+
+    if (!sessionId) {
+      showToast(
+        sessionError
+          ? 'Could not start your private workspace. Use Retry workspace setup and try again.'
+          : 'Your private workspace is still starting. Please wait a moment and try again.',
+        'warning',
+        5000
+      )
+      e.target.value = ''
+      return
+    }
 
     if (file.size > UPLOAD.MAX_FILE_SIZE_BYTES) {
       showToast('File too large. Please upload a file under 5MB.', 'error', 5000)
@@ -557,9 +569,11 @@ export default function Home() {
         uploadProgress={uploadProgress}
         isGuest={!sessionId.startsWith('account:')}
         sessionReady={Boolean(sessionId)}
+        sessionError={sessionError}
         onClose={() => setSidebarOpen(false)}
         onUpload={handleUpload}
         onTrySample={handleTrySample}
+        onRetrySession={retrySession}
         onRetryDocuments={() => void fetchDocuments()}
         onClearAll={handleClearAll}
         onToggleDocSelection={toggleDocSelection}
@@ -658,11 +672,11 @@ export default function Home() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleTrySample}
-                  disabled={uploading || !sessionId}
+                  onClick={sessionError ? retrySession : handleTrySample}
+                  disabled={uploading || (!sessionId && !sessionError)}
                   className="app-cta mt-5 px-6 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                 >
-                  {uploading ? 'Preparing your sample…' : !sessionId ? 'Preparing your workspace…' : 'Explore with the sample'}
+                  {uploading ? 'Preparing your sample…' : sessionError ? 'Retry workspace setup' : !sessionId ? 'Preparing your workspace…' : 'Try the sample'}
                   {!uploading && sessionId && <span aria-hidden="true"> &nbsp;→</span>}
                 </button>
                 <span className="ml-3 text-xs text-slate-500">No account · private session · files auto-expire</span>

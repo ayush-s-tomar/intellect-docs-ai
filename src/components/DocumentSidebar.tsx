@@ -22,8 +22,8 @@ const formatSize = (bytes?: number | null) => {
 
 export default function DocumentSidebar({
   sidebarOpen, documents, documentsError, selectedDocIds, uploading, uploadProgress, isGuest,
-  sessionReady,
-  onClose, onUpload, onTrySample, onRetryDocuments, onClearAll, onToggleDocSelection, onDeleteDocument, onRenameDocument,
+  sessionReady, sessionError,
+  onClose, onUpload, onTrySample, onRetrySession, onRetryDocuments, onClearAll, onToggleDocSelection, onDeleteDocument, onRenameDocument,
 }: {
   sidebarOpen: boolean
   documents: Document[]
@@ -33,9 +33,11 @@ export default function DocumentSidebar({
   uploadProgress: string
   isGuest: boolean
   sessionReady: boolean
+  sessionError: boolean
   onClose: () => void
   onUpload: (event: React.ChangeEvent<HTMLInputElement>) => void
   onTrySample: () => void
+  onRetrySession: () => void
   onRetryDocuments: () => void
   onClearAll: () => Promise<boolean>
   onToggleDocSelection: (id: string) => void
@@ -52,6 +54,7 @@ export default function DocumentSidebar({
   const dialogRef = useRef<HTMLDivElement>(null)
   const busyRef = useRef(false)
   const dialogOpen = Boolean(deleting || clearOpen || renaming)
+  const uploadDisabled = uploading || !sessionReady
 
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase()
@@ -156,12 +159,13 @@ export default function DocumentSidebar({
         </div>
 
         <div className="p-4 border-b border-slate-800/40">
-          <label className={`upload-button w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer border ${uploading ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'}`}>
-            {uploading ? <div className="flex flex-col items-center gap-1 py-0.5"><div className="flex items-center gap-2"><span aria-hidden="true" className="w-3 h-3 border border-slate-500 border-t-transparent rounded-full animate-spin" /><span>Processing...</span></div>{uploadProgress && <span role="status" aria-live="polite" aria-atomic="true" className="text-[11px] text-slate-300 tracking-wider normal-case">{uploadProgress}</span>}</div> : <><span className="text-base leading-none" aria-hidden="true">+</span>Upload Document</>}
-            <input type="file" className="sr-only" accept=".txt,.pdf,.md" disabled={uploading} onChange={onUpload} aria-label="Upload a PDF, text, or Markdown document" />
+          <label aria-disabled={uploadDisabled} className={`upload-button w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all cursor-pointer border ${uploadDisabled ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'}`}>
+            {uploading ? <div className="flex flex-col items-center gap-1 py-0.5"><div className="flex items-center gap-2"><span aria-hidden="true" className="w-3 h-3 border border-slate-500 border-t-transparent rounded-full animate-spin" /><span>Processing...</span></div>{uploadProgress && <span role="status" aria-live="polite" aria-atomic="true" className="text-[11px] text-slate-300 tracking-wider normal-case">{uploadProgress}</span>}</div> : sessionReady ? <><span className="text-base leading-none" aria-hidden="true">+</span>Upload Document</> : 'Preparing workspace…'}
+            <input type="file" className="sr-only" accept=".txt,.pdf,.md" disabled={uploadDisabled} onChange={onUpload} aria-label="Upload a PDF, text, or Markdown document" />
           </label>
           {!uploading && <p className="text-[11px] text-slate-500 text-center mt-2 tracking-wider">TXT · PDF · MD · Max 5MB</p>}
-          {!uploading && documents.length === 0 && <button type="button" onClick={onTrySample} disabled={!sessionReady} className="w-full mt-3 py-2 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{sessionReady ? 'Try the sample' : 'Preparing workspace…'}</button>}
+          {sessionError && !sessionReady && <div role="alert" className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-center"><p className="text-[11px] text-amber-200/90">Couldn’t start your private workspace.</p><button type="button" onClick={onRetrySession} className="mt-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200">Retry setup</button></div>}
+          {!uploading && documents.length === 0 && <button type="button" onClick={sessionReady ? onTrySample : onRetrySession} disabled={!sessionReady && !sessionError} className="w-full mt-3 py-2 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{sessionReady ? 'Try the sample' : sessionError ? 'Retry workspace setup' : 'Preparing workspace…'}</button>}
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4">

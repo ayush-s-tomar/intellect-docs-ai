@@ -35,7 +35,7 @@ type DocumentsApiResponse =
 const TOTAL = automatedEvalQuestions.length
 
 export default function EvalPage() {
-  const sessionId = useSessionId()
+  const { sessionId } = useSessionId()
   const [documentId, setDocumentId] = useState('')
   const [documents, setDocuments] = useState<Document[]>([])
   const [running, setRunning] = useState(false)
