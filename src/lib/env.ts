@@ -13,6 +13,10 @@ const envSchema = z.object({
   UPSTASH_REDIS_REST_URL: z.string().url('UPSTASH_REDIS_REST_URL must be a valid URL'),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1, 'UPSTASH_REDIS_REST_TOKEN is required'),
   GUEST_SESSION_SECRET: z.string().min(32, 'GUEST_SESSION_SECRET must be at least 32 characters'),
+  // Set to "1" to skip the 2-sentence summary generated on upload. It saves one
+  // Groq call per upload, which matters on a free-tier daily token limit.
+  // An empty value (as in .env.example) counts as unset.
+  DISABLE_UPLOAD_SUMMARY: z.preprocess(v => (v === '' ? undefined : v), z.enum(['0', '1']).optional()),
 })
 
 type Env = z.infer<typeof envSchema>

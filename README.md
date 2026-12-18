@@ -41,7 +41,7 @@ Every answer is generated only from your document, cites the chunks it used, and
 | **Retrieval** | Hybrid: pgvector cosine + Postgres full-text, fused with Reciprocal Rank Fusion |
 | **Answering** | Groq `openai/gpt-oss-20b`, streamed, citing `(Chunk N)` |
 | **Quality** | Built-in eval: LLM judge plus deterministic checks, reported honestly |
-| **Engineering** | 76 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
+| **Engineering** | 99 unit tests, CI checks on every push, input validation, RLS, rate limiting, dependency audit |
 | **Isolation** | Guest sessions plus optional email-link accounts; account scopes are verified server-side |
 
 ## Contents
@@ -129,7 +129,10 @@ flowchart LR
 - **Server-side validation.** Upload size and type, empty files, NUL characters, UUID session ids, bounded message length and document-id counts.
 - **No internal errors in the browser.** Provider and database error text is logged on the server only. Users see short, fixed messages.
 - **Row Level Security enabled** on both tables with no policies. All access goes through server routes using the service-role key (`server-only`), so the browser holds no Supabase key.
-- **SSE parsing buffers** until a full event arrives, so a network read that splits an event does not drop text.
+- **SSE parsing buffers** until a full event arrives, so a network read that splits an event does not drop text. The parser lives in `lib/sse.ts` with tests.
+- **Content-Security-Policy.** `next.config.ts` sets a CSP alongside the other security headers: scripts, styles, images and fonts only from this origin, network calls only to this origin and the configured Supabase URL, no framing and no plugins. `script-src` still allows `'unsafe-inline'` because Next.js hydration and the JSON-LD block are inline; moving to nonces would tighten it.
+- **Document text is treated as untrusted.** The answering prompt tells the model never to follow instructions that appear inside the retrieved context. This reduces, but does not eliminate, prompt injection (see Known limitations).
+- **One client-IP helper.** `lib/client-ip.ts` resolves the rate-limit key for every route (it used to be duplicated in the chat route). It prefers `x-vercel-forwarded-for`, then `x-real-ip`, then the first `x-forwarded-for` entry.
 
 </details>
 
@@ -174,14 +177,18 @@ Runs vary by about a point with no code change (runs 1 and 2), so treat the over
 
 ## Retrieval check (no LLM)
 
-`/eval/retrieval` runs 22 questions on the sample handbook, each with a known fact that must appear in a retrieved chunk, and compares hybrid search with vector-only search. It uses only Cohere and Supabase, so it costs no LLM tokens.
+`/eval/retrieval` runs 36 questions on the sample handbook, each with a known fact that must appear in a retrieved chunk, and compares hybrid search with vector-only search. It uses only Cohere and Supabase, so it costs no LLM tokens. Several questions are deliberate near-misses for each other (sabbatical vs paid leave, the Pune vs Lisbon office manager, the ethics vs security email), so a retriever has to pick the right chunk rather than any chunk on the topic.
 
-| Method | Hit@1 | Hit@3 | Hit@5 | MRR |
-| --- | --- | --- | --- | --- |
-| Hybrid (vector + full-text, RRF) | 100% | 100% | 100% | 1.00 |
-| Vector only | 86% | 100% | 100% | 0.92 |
+The handbook now has 12 chunks (it had 4 when the numbers below were measured). A unit test (`sample-handbook.test.ts`) checks that every question's fact appears exactly once in the handbook and survives chunking.
 
-Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 22 (it ranked paid leave second and both hotel-cap questions third). **Read this carefully:** the handbook is only 4 chunks long, so hit@5 is close to 100% by construction and the gap is 3 questions on one small document. It is evidence that hybrid helps, not a benchmark. On the same handbook the LLM-graded eval scored 9.8/10 (8 of 8 scored); that is an easy, clean document, so it is not comparable with the 7.1 to 9.3 runs on the CAT study guide.
+**Earlier measurement (22 questions, 4-chunk handbook):**
+
+| Method                           | Hit@1 | Hit@3 | Hit@5 | MRR  |
+| -------------------------------- | ----- | ----- | ----- | ---- |
+| Hybrid (vector + full-text, RRF) | 100%  | 100%  | 100%  | 1.00 |
+| Vector only                      | 86%   | 100%  | 100%  | 0.92 |
+
+Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 22 (it ranked paid leave second and both hotel-cap questions third). **Read this carefully:** that handbook was only 4 chunks long, so hit@5 was close to 100% by construction and the gap was 3 questions on one small document. It is evidence that hybrid helps, not a benchmark. The 36-question run on the 12-chunk handbook has not been recorded here yet; the live `/eval/retrieval` page is the source of truth. On the original handbook the LLM-graded eval scored 9.8/10 (8 of 8 scored); that is an easy, clean document, so it is not comparable with the 7.1 to 9.3 runs on the CAT study guide.
 
 ## Reliability
 
@@ -195,7 +202,7 @@ Hybrid ranked the right chunk first on 22 of 22 questions; vector-only on 19 of 
 - **Fail open.** If Redis is unreachable, the limiter logs and allows the request.
 - **Daily provider cap.** When Groq's free daily token limit is reached, chat and eval say so plainly instead of failing with a generic error.
 - **Keep-alives.** `/api/health` is pinged by a scheduled GitHub Actions job to keep the Supabase free tier from pausing, and a second job pings Upstash Redis twice a week. GitHub disables scheduled workflows after 60 days without repository activity, so any commit re-arms them.
-- **CI.** Every push runs the 76 unit tests, ESLint, `tsc --noEmit`, a dependency audit and a production build.
+- **CI.** Every push runs the 99 unit tests, ESLint, `tsc --noEmit`, a dependency audit and a production build.
 - **Structured logging.** API routes log JSON including the model `finish_reason`, which is how the silent empty-answer bug was found.
 - **Dependencies.** The dependency tree was refreshed to patched Next.js and Zod releases; CI runs `npm audit --audit-level=high` to catch future high-severity advisories.
 - **PDF worker.** The locked PDF.js worker is copied into the app's public assets during `dev` and `build`, so browser-side PDF extraction does not depend on `unpkg.com` being reachable at runtime.
@@ -208,6 +215,8 @@ This is a deliberate lightweight-auth tradeoff, with consequences worth stating:
 
 - **The session id is a bearer token.** Anyone holding it can read and delete that session's documents. It is a random UUID, but it is not real authentication.
 - **It is sent in an `x-session-id` header**, not the URL, so it does not appear in access logs or browser history. It still lives in `localStorage`, so it is exposed to any script running on the page.
+
+A guest token carries no expiry of its own, and adding one would not add protection: the legacy path accepts a plain session UUID and mints a fresh signed token for it, so the UUID is the real secret. Lifetime is bounded instead by the 14-day cookie `maxAge` and the 14-day document cleanup.
 
 Guest data is a bearer session and expires after 14 days. Account-scoped documents and feedback are excluded from that guest cleanup and persist until explicitly deleted; clearing browser data does not remove the account data. Accounts remain optional, so deployments without the public Supabase publishable key continue in guest mode.
 
@@ -241,8 +250,12 @@ src/
     retrievalEval.ts     retrieval hit-rate cases and maths (+ tests)
     validation.ts        Zod schemas (+ tests)
     ratelimit.ts         Upstash limiters, fail-open helper
+    client-ip.ts         rate-limit key from proxy headers (+ tests)
+    sse.ts               chat stream parser (+ tests)
+    chat-types.ts, chat-export.ts, pdf-extract.ts   helpers extracted from page.tsx
     supabase-admin.ts    server-only service-role client
     api-response.ts, config.ts, env.ts, logger.ts
+public/samples/company-handbook.txt   sample document and retrieval-check corpus
 supabase/schema.sql
 ```
 
@@ -269,6 +282,8 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 UPSTASH_REDIS_REST_URL=your_upstash_rest_url
 UPSTASH_REDIS_REST_TOKEN=your_upstash_rest_token
 GUEST_SESSION_SECRET=your_long_random_guest_session_secret
+# Optional: set to 1 to skip the 2-sentence summary generated on upload (saves one Groq call per upload)
+DISABLE_UPLOAD_SUMMARY=
 ```
 
 3. Add long random `GUEST_SESSION_SECRET` and `CRON_SECRET` values to `.env.local` (and to Vercel for production). `GUEST_SESSION_SECRET` signs guest workspace tokens; `CRON_SECRET` authenticates scheduled cleanup. For optional authentication, open Supabase **Authentication → Providers → Email** and enable email sign-in. Set the Supabase Site URL to your app origin and add these **Redirect URLs**:
@@ -283,7 +298,7 @@ GUEST_SESSION_SECRET=your_long_random_guest_session_secret
 
 ```bash
 npm run dev      # http://localhost:3000
-npm test         # 76 unit tests
+npm test         # 99 unit tests
 npm run lint
 npx tsc --noEmit
 npm audit --audit-level=high
@@ -302,6 +317,9 @@ Deployed on Vercel. Set the required environment variables above in the project 
 - The eval is still self-graded and run against one document at a time; scores vary by about a point between runs. Citation range checks do not verify semantic support.
 - The free Groq tier caps usage at a daily token limit; each eval run uses a large share of it, so the demo can be unavailable until the next day.
 - Guest sessions now use server-signed, HttpOnly-cookie-backed tokens that prevent forged or modified workspace scopes; a stolen valid token remains bearer access and guest documents expire after 14 days. Optional account scopes require a verified Supabase cookie and persist until deletion.
+- Retrieved document text goes into the model's prompt. The prompt tells the model to ignore instructions inside it, but a hostile document could still try to steer an answer; answers stay limited to what the document says and are shown with their source chunks so they can be checked.
+- Rate limiting identifies clients by IP from proxy headers. That is reliable on Vercel, which sets them; behind any other proxy, make sure it overwrites `x-vercel-forwarded-for`, `x-real-ip` and `x-forwarded-for`, or a client can choose its own limit key.
+- Every upload also makes one Groq call for the document summary, which counts against the free daily token limit. Set `DISABLE_UPLOAD_SUMMARY=1` to turn that off; uploads work either way.
 - PDF text extraction happens in the browser, so scanned (image-only) PDFs are not supported. The PDF.js worker is self-hosted by the build.
 
 ## Roadmap

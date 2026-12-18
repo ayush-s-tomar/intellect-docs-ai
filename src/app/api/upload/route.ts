@@ -11,6 +11,7 @@ import { logger } from '@/lib/logger'
 import { UPLOAD, RATE_LIMIT } from '@/lib/config'
 import { exceedsUploadRequestLimit } from '@/lib/upload-size'
 import { isMissingRpcFunction } from '@/lib/database-compat'
+import { isGroqDailyLimitError } from '@/lib/groq-errors'
 import Groq from 'groq-sdk'
 
 const groq = new Groq({ apiKey: env.GROQ_API_KEY })
@@ -38,8 +39,11 @@ async function generateSummary(chunks: string[]): Promise<string> {
 
     return completion.choices[0]?.message?.content?.trim() || ''
   } catch (err) {
+    // The upload still succeeds without a summary. When the daily token limit is
+    // the cause, say so, because it also explains why chat is unavailable.
     logger.warn('upload', 'Summary generation failed', {
       error: err instanceof Error ? err.message : 'unknown',
+      dailyLimit: isGroqDailyLimitError(err),
     })
     return ''
   }
@@ -120,7 +124,7 @@ export async function POST(req: NextRequest) {
       return apiError('VALIDATION_ERROR', 'The file contains no readable text.')
     }
 
-    const summary = await generateSummary(chunks)
+    const summary = env.DISABLE_UPLOAD_SUMMARY === '1' ? '' : await generateSummary(chunks)
 
     const chunkRows: Array<{ content: string; embedding: number[]; chunk_index: number }> = []
     for (let i = 0; i < chunks.length; i += EMBEDDING_BATCH_SIZE) {
