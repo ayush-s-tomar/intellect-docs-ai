@@ -9,45 +9,17 @@ import AssistantMessageContent from '@/components/AssistantMessageContent'
 import ToastViewport, { type ToastItem } from '@/components/ToastViewport'
 import DocumentSidebar from '@/components/DocumentSidebar'
 import { createCitationCopy } from '@/lib/answerExport'
-
-interface Document {
-  id: string
-  name: string
-  created_at: string
-  size_bytes?: number | null
-  word_count?: number
-  chunk_count?: number
-  summary?: string
-}
-
-interface Message {
-  role: 'user' | 'assistant'
-  content: string
-  sources?: { content: string; document_id: string; document_name?: string | null; similarity?: number | null }[]
-  rating?: 1 | -1
-}
-
-
-type ApiResponse<T> =
-  | { success: true; data: T }
-  | { success: false; error: string; code: string }
-
-const WELCOME_MESSAGE: Message = {
-  role: 'assistant',
-  content: "Welcome. Upload a document, select it from the sidebar, then ask me anything. I'll answer strictly from your document and show you exactly where the answer came from.",
-}
-
-const EXAMPLE_QUESTIONS = [
-  'What is this document about?',
-  'Summarize the key points',
-  'What are the important dates and numbers?',
-]
-
-const HANDBOOK_QUESTIONS = [
-  'How many days of paid leave do I get?',
-  'Who do I report a lost laptop to?',
-  'What is the hotel cap in London?',
-]
+import {
+  type Document,
+  type Message,
+  type ApiResponse,
+  WELCOME_MESSAGE,
+  EXAMPLE_QUESTIONS,
+  HANDBOOK_QUESTIONS,
+} from '@/lib/chat-types'
+import { extractPdfText as readPdfText } from '@/lib/pdf-extract'
+import { buildChatExportText } from '@/lib/chat-export'
+import { parseSseBuffer } from '@/lib/sse'
 
 export default function Home() {
   const { sessionId, sessionError, sessionErrorMessage, retrySession } = useSessionId()
@@ -132,26 +104,7 @@ export default function Home() {
     return () => window.removeEventListener('keydown', focusComposer)
   }, [])
 
-  const extractPdfText = async (file: File): Promise<string> => {
-    const pdfjsLib = await import('pdfjs-dist')
-    pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
-
-    const arrayBuffer = await file.arrayBuffer()
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
-    let fullText = ''
-
-    for (let i = 1; i <= pdf.numPages; i++) {
-      setUploadProgress(`Reading page ${i} of ${pdf.numPages}...`)
-      const page = await pdf.getPage(i)
-      const content = await page.getTextContent()
-      const pageText = content.items
-        .map(item => ('str' in item ? item.str : ''))
-        .join(' ')
-      fullText += pageText + '\n'
-    }
-
-    return fullText
-  }
+  const extractPdfText = (file: File) => readPdfText(file, setUploadProgress)
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -364,22 +317,7 @@ export default function Home() {
   const handleExportChat = () => {
     if (messages.length <= 1) return
 
-    const lines: string[] = []
-    lines.push('AskMyDocs - Chat Export')
-    lines.push('========================')
-    lines.push(`Date: ${new Date().toLocaleDateString()}`)
-    lines.push('')
-
-    messages.forEach(msg => {
-      lines.push(msg.role === 'user' ? 'You:' : 'AskMyDocs:')
-      lines.push(msg.content)
-      lines.push('')
-    })
-
-    lines.push('========================')
-    lines.push('Exported from AskMyDocs — intellect-docs-ai.vercel.app')
-
-    const blob = new Blob([lines.join('\n')], { type: 'text/plain' })
+    const blob = new Blob([buildChatExportText(messages)], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -499,42 +437,28 @@ export default function Home() {
       const assistantMsg: Message = { role: 'assistant', content: '', sources: [] }
       setMessages(prev => [...prev, assistantMsg])
 
-      // A network read can end in the middle of an SSE event (the sources
-      // event alone is several KB), so buffer and only parse complete events,
-      // which end with a blank line.
+      // A network read can end in the middle of an SSE event, so keep the
+      // unfinished tail and only apply complete events (see lib/sse.ts).
       let buffer = ''
       let streamDone = false
 
       while (!streamDone) {
         const { done, value } = await reader.read()
         if (done) break
-        buffer += decoder.decode(value, { stream: true })
+        const parsedBuffer = parseSseBuffer(buffer + decoder.decode(value, { stream: true }))
+        buffer = parsedBuffer.rest
+        streamDone = parsedBuffer.done
 
-        const events = buffer.split('\n\n')
-        buffer = events.pop() ?? ''
-
-        for (const event of events) {
-          const line = event.trim()
-          if (!line.startsWith('data: ')) continue
-          const raw = line.slice(6)
-          if (raw === '[DONE]') {
-            streamDone = true
-            break
-          }
-          try {
-            const parsed = JSON.parse(raw)
-            setMessages(prev => {
-              const last = prev[prev.length - 1]
-              const updated: Message = {
-                ...last,
-                sources: parsed.sources ?? last.sources,
-                content: parsed.text ? last.content + parsed.text : last.content,
-              }
-              return [...prev.slice(0, -1), updated]
-            })
-          } catch {
-            // ignore malformed SSE event
-          }
+        for (const parsed of parsedBuffer.payloads) {
+          setMessages(prev => {
+            const last = prev[prev.length - 1]
+            const updated: Message = {
+              ...last,
+              sources: (parsed.sources as Message['sources']) ?? last.sources,
+              content: parsed.text ? last.content + parsed.text : last.content,
+            }
+            return [...prev.slice(0, -1), updated]
+          })
         }
       }
       setChatAnnouncement('Answer complete.')

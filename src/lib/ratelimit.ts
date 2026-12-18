@@ -30,13 +30,8 @@ export const evalRatelimit = new Ratelimit({
   prefix: 'askmydocs:eval',
 })
 
-// x-forwarded-for can hold a comma-separated proxy chain; the first entry is
-// the original client. Using the raw header would key the limiter on the whole
-// chain string.
-export function getClientIp(req: Request): string {
-  const forwarded = req.headers.get('x-forwarded-for')
-  return forwarded?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || '127.0.0.1'
-}
+// Kept here so existing imports keep working; the logic lives in client-ip.ts.
+export { getClientIp } from '@/lib/client-ip'
 
 type LimitResult = { success: boolean; limit: number; remaining: number }
 

@@ -2,7 +2,7 @@ import { resolveOwnerScope } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import Groq from 'groq-sdk'
 import { embedQuery } from '@/lib/embeddings'
-import { chatRatelimit, safeLimit } from '@/lib/ratelimit'
+import { chatRatelimit, safeLimit, getClientIp } from '@/lib/ratelimit'
 import { chatRequestSchema, formatZodError } from '@/lib/validation'
 import { env } from '@/lib/env'
 import { apiError, handleApiError, ApiHandledError } from '@/lib/api-response'
@@ -29,9 +29,7 @@ export async function POST(req: NextRequest) {
     if (!ownerScope) return apiError('UNAUTHORIZED', 'Sign in again to access this account workspace.')
     const userQuery = messages[messages.length - 1].content
 
-    // x-forwarded-for can hold a comma-separated chain; the first entry is the client.
-    const forwarded = req.headers.get('x-forwarded-for')
-    const ip = forwarded?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || '127.0.0.1'
+    const ip = getClientIp(req)
 
     const { success, limit, remaining } = await safeLimit(chatRatelimit, ip)
 

@@ -29,3 +29,51 @@ Reviews happen twice a year, in May and November. Salary changes take effect on 
 7. Contacts
 
 People team: people@harborlane.example. IT help desk: help@harborlane.example. Security incidents: security@harborlane.example. The office manager in Lisbon is Tomas Ferreira.
+
+8. Onboarding and equipment
+
+Every new hire has a 90-day probation period with a check-in at the end of each month. During the first 6 weeks, each new employee is paired with a buddy from another team who answers day-to-day questions. Laptops are ordered before the start date and replaced every 3 years. Employees choose between a Mac and a Linux machine, and each person also receives a second monitor on request. Accounts for email, chat and the project tracker are created by the IT help desk on the first morning.
+
+9. Other types of leave
+
+Employees with at least 5 years of service may apply for a sabbatical of up to 8 weeks, which is unpaid and must be approved by the manager and the people team at least 3 months in advance. Bereavement leave is 5 days for a partner, parent, child or sibling, and the studio will extend it on request. Two paid volunteering days are available each year for registered charities. Jury duty and other legal obligations are treated as paid time off.
+
+10. Benefits
+
+Health insurance covers each employee and their dependants from the first day of employment. The studio contributes 4 percent of salary to the pension plan in Portugal and Canada, and matches the statutory scheme in India. A gym or sports membership is reimbursed up to 30 euros per month on presentation of the invoice. Employees may also join the cycle-to-work programme, which spreads the cost of a bicycle over 12 months.
+
+11. Client work and quality
+
+Every deliverable needs two reviewers before it is sent to a client, and at least one of them must be outside the project team. Client invoices are issued on the last working day of each month. Support tickets from clients receive a first response within 4 business hours. Project retrospectives are held within a week of every launch, and the notes are stored in the shared project archive.
+
+12. Engineering and design standards
+
+All production code requires an approved pull request and passing automated tests. Releases ship on Tuesdays and Thursdays, never on a Friday. Design files live in the Figma workspace named Lantern, and every shipped interface must meet the WCAG 2.2 AA accessibility target. Dependencies are reviewed once a quarter, and critical security updates are applied as soon as possible.
+
+13. Offices and closures
+
+The Lisbon office is in the Alfama district and is the studio headquarters. The Toronto office is managed by Liam Carter, and the Pune office is managed by Anika Deshmukh. All three offices close between 24 December and 1 January. Visitors must be registered at reception, and meeting rooms can be booked through the shared calendar up to 4 weeks ahead.
+
+14. Raising concerns
+
+Employees who see unsafe, unethical or unlawful behaviour are encouraged to speak up. Concerns can be raised with a manager, with the people team, or anonymously at ethics@harborlane.example. Reports are acknowledged within 3 working days, and retaliation against anyone who raises a concern in good faith is a disciplinary offence.
+
+15. Communication and meetings
+
+The weekly all-hands is held on Wednesdays at 11:00 Lisbon time and is recorded for colleagues in other time zones. Every meeting needs an agenda shared in advance, and meetings without an agenda may be declined. Messages in the team chat should receive an answer within one working day. Friday afternoons are kept free of internal meetings so that people can focus on their own work.
+
+16. Hiring and referrals
+
+Hiring follows 3 stages: a short intro call, a practical exercise paid at a fixed fee, and a final conversation with two future colleagues. Employees who refer a successful candidate receive a referral bonus of 1,500 euros, paid once the new hire has completed probation. Referrals for roles in the people team are not eligible. Job openings are posted internally for 5 working days before they are advertised publicly.
+
+17. Sustainability
+
+The studio prefers trains for journeys under 6 hours and offsets the emissions of every flight through a certified provider. Offices use renewable electricity, and single-use plastics are not bought for any office kitchen. Each office has a green champion who reports on waste and energy use once a year.
+
+18. Data protection and retention
+
+Project data is deleted 24 months after the end of the client contract unless the client asks for a longer period in writing. Requests from clients or individuals about their personal data are answered within 21 days. Only the security lead and the head of operations may approve access to archived project data. Backups are encrypted and stored in the European Union.
+
+19. Team events
+
+Each team holds a quarterly team day with a budget of 40 euros per person. The whole studio meets for the annual retreat in September, which is held in Lisbon every second year and in Toronto or Pune in the other years. Attendance at the retreat is paid working time, and travel is booked by the people team.

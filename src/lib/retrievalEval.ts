@@ -1,4 +1,4 @@
-// Retrieval-only evaluation on the sample handbook (samples/company-handbook.txt).
+// Retrieval-only evaluation on the sample handbook (public/samples/company-handbook.txt).
 // Each question has a fact that must appear verbatim in a retrieved chunk.
 // No LLM is involved, so this measures retrieval separately from answering.
 
@@ -30,6 +30,21 @@ export const HANDBOOK_CASES: RetrievalCase[] = [
   { question: 'What is the annual learning budget?', fact: '1,200 euros' },
   { question: 'Who is the office manager in Lisbon?', fact: 'Tomas Ferreira' },
   { question: 'What is the security incidents email address?', fact: 'security@harborlane.example' },
+  // Added with the expanded handbook. Several are deliberate near-misses for the
+  // questions above (other leave types, other office managers, other email addresses).
+  { question: 'How long is the probation period for new hires?', fact: '90-day probation period' },
+  { question: 'How often are laptops replaced?', fact: 'every 3 years' },
+  { question: 'How long can a sabbatical be?', fact: 'sabbatical of up to 8 weeks' },
+  { question: 'How many days of bereavement leave are there?', fact: 'Bereavement leave is 5 days' },
+  { question: 'How much does the studio contribute to the pension plan?', fact: '4 percent of salary' },
+  { question: 'How many reviewers must check a deliverable before it goes to a client?', fact: 'two reviewers' },
+  { question: 'On which days do releases ship?', fact: 'Tuesdays and Thursdays' },
+  { question: 'Who is the office manager in Pune?', fact: 'Anika Deshmukh' },
+  { question: 'How can concerns be raised anonymously?', fact: 'ethics@harborlane.example' },
+  { question: 'When is the weekly all-hands?', fact: 'Wednesdays at 11:00 Lisbon time' },
+  { question: 'How large is the referral bonus?', fact: 'referral bonus of 1,500 euros' },
+  { question: 'When is project data deleted after a contract ends?', fact: '24 months after' },
+  { question: 'In which month is the annual retreat?', fact: 'retreat in September' },
 ]
 
 function normalize(text: string): string {
