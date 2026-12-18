@@ -50,7 +50,7 @@ const HANDBOOK_QUESTIONS = [
 ]
 
 export default function Home() {
-  const { sessionId, sessionError, retrySession } = useSessionId()
+  const { sessionId, sessionError, sessionErrorMessage, retrySession } = useSessionId()
 
   const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE])
   const [input, setInput] = useState('')
@@ -570,6 +570,7 @@ export default function Home() {
         isGuest={!sessionId.startsWith('account:')}
         sessionReady={Boolean(sessionId)}
         sessionError={sessionError}
+        sessionErrorMessage={sessionErrorMessage}
         onClose={() => setSidebarOpen(false)}
         onUpload={handleUpload}
         onTrySample={handleTrySample}

@@ -5,7 +5,13 @@ import { getBrowserSupabase } from '@/lib/supabase/browser'
 
 const STORAGE_KEY = 'askmydocs_session_id'
 const BOOTSTRAP_TIMEOUT_MS = 12_000
+const LEGACY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const SIGNED_TOKEN_PATTERN = /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 let memoryId: string | null = null
+
+export function isStoredGuestSessionIdValid(value: string | null): value is string {
+  return Boolean(value && (LEGACY_ID_PATTERN.test(value) || SIGNED_TOKEN_PATTERN.test(value)))
+}
 
 function createLegacyId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
@@ -17,10 +23,11 @@ function createLegacyId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-function readOrCreateId(): string {
+export function readOrCreateId(): string {
   try {
     const existing = localStorage.getItem(STORAGE_KEY)
-    if (existing) return existing
+    if (isStoredGuestSessionIdValid(existing)) return existing
+    if (existing) localStorage.removeItem(STORAGE_KEY)
     const id = createLegacyId()
     localStorage.setItem(STORAGE_KEY, id)
     return id
@@ -30,6 +37,24 @@ function readOrCreateId(): string {
   }
 }
 
+class InvalidGuestSessionScopeError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InvalidGuestSessionScopeError'
+  }
+}
+
+export function describeGuestSessionError(error: unknown): string {
+  if (error instanceof Error && error.name === 'AbortError') {
+    return 'Workspace setup timed out. Check your connection, then retry.'
+  }
+  if (error instanceof TypeError) {
+    return 'Could not reach the session service. Check your connection or browser privacy extensions, then retry.'
+  }
+  if (error instanceof Error) return error.message
+  return 'An unexpected session setup error occurred. Please retry.'
+}
+
 export async function requestGuestSessionToken(legacyId: string): Promise<string> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), BOOTSTRAP_TIMEOUT_MS)
@@ -37,11 +62,17 @@ export async function requestGuestSessionToken(legacyId: string): Promise<string
     const response = await fetch('/api/session', {
       headers: { 'x-session-id': legacyId },
       signal: controller.signal,
+      cache: 'no-store',
+      credentials: 'same-origin',
     })
     const body = await response.json().catch(() => null) as {
       data?: { session_id?: string }
       error?: string
+      code?: string
     } | null
+    if (body?.code === 'VALIDATION_ERROR') {
+      throw new InvalidGuestSessionScopeError(body.error || 'Saved guest session is invalid.')
+    }
     if (!response.ok || !body?.data?.session_id) {
       throw new Error(body?.error || `Guest session setup failed (${response.status}).`)
     }
@@ -51,8 +82,24 @@ export async function requestGuestSessionToken(legacyId: string): Promise<string
   }
 }
 
-async function bootstrapGuestSession(legacyId: string): Promise<string> {
-  const token = await requestGuestSessionToken(legacyId)
+export async function bootstrapGuestSession(legacyId: string): Promise<string> {
+  let token: string
+  try {
+    token = await requestGuestSessionToken(legacyId)
+  } catch (error) {
+    // A damaged or obsolete saved token must not leave this browser stuck on
+    // the same failing identifier after every retry. Re-scope once, only when
+    // the API explicitly rejects the saved guest scope as invalid.
+    if (!(error instanceof InvalidGuestSessionScopeError)) throw error
+    const freshId = createLegacyId()
+    try {
+      localStorage.setItem(STORAGE_KEY, freshId)
+    } catch {
+      // The server-issued token is still usable for the current tab.
+    }
+    token = await requestGuestSessionToken(freshId)
+  }
+
   try {
     localStorage.setItem(STORAGE_KEY, token)
   } catch {
@@ -65,15 +112,18 @@ async function bootstrapGuestSession(legacyId: string): Promise<string> {
 export function useSessionId(): {
   sessionId: string
   sessionError: boolean
+  sessionErrorMessage: string
   retrySession: () => void
 } {
   const [sessionId, setSessionId] = useState('')
   const [sessionError, setSessionError] = useState(false)
+  const [sessionErrorMessage, setSessionErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
 
   const retrySession = useCallback(() => {
     setSessionId('')
     setSessionError(false)
+    setSessionErrorMessage('')
     setAttempt(value => value + 1)
   }, [])
 
@@ -91,11 +141,16 @@ export function useSessionId(): {
           if (active && !authenticatedUserId) {
             setSessionId(token)
             setSessionError(false)
+            setSessionErrorMessage('')
           }
         })
         .catch(error => {
+          const message = describeGuestSessionError(error)
           console.error('Could not initialize guest session:', error)
-          if (active && !authenticatedUserId) setSessionError(true)
+          if (active && !authenticatedUserId) {
+            setSessionError(true)
+            setSessionErrorMessage(message)
+          }
         })
     }
 
@@ -136,6 +191,7 @@ export function useSessionId(): {
       if (active) {
         setSessionId(`account:${userId}`)
         setSessionError(false)
+        setSessionErrorMessage('')
       }
     }
 
@@ -162,5 +218,5 @@ export function useSessionId(): {
     }
   }, [attempt])
 
-  return { sessionId, sessionError, retrySession }
+  return { sessionId, sessionError, sessionErrorMessage, retrySession }
 }

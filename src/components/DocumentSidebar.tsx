@@ -22,7 +22,7 @@ const formatSize = (bytes?: number | null) => {
 
 export default function DocumentSidebar({
   sidebarOpen, documents, documentsError, selectedDocIds, uploading, uploadProgress, isGuest,
-  sessionReady, sessionError,
+  sessionReady, sessionError, sessionErrorMessage,
   onClose, onUpload, onTrySample, onRetrySession, onRetryDocuments, onClearAll, onToggleDocSelection, onDeleteDocument, onRenameDocument,
 }: {
   sidebarOpen: boolean
@@ -34,6 +34,7 @@ export default function DocumentSidebar({
   isGuest: boolean
   sessionReady: boolean
   sessionError: boolean
+  sessionErrorMessage: string
   onClose: () => void
   onUpload: (event: React.ChangeEvent<HTMLInputElement>) => void
   onTrySample: () => void
@@ -164,7 +165,7 @@ export default function DocumentSidebar({
             <input type="file" className="sr-only" accept=".txt,.pdf,.md" disabled={uploadDisabled} onChange={onUpload} aria-label="Upload a PDF, text, or Markdown document" />
           </label>
           {!uploading && <p className="text-[11px] text-slate-500 text-center mt-2 tracking-wider">TXT · PDF · MD · Max 5MB</p>}
-          {sessionError && !sessionReady && <div role="alert" className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-center"><p className="text-[11px] text-amber-200/90">Couldn’t start your private workspace.</p><button type="button" onClick={onRetrySession} className="mt-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200">Retry setup</button></div>}
+          {sessionError && !sessionReady && <div role="alert" className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-center"><p className="text-[11px] text-amber-200/90">Couldn’t start your private workspace.</p>{sessionErrorMessage && <p className="mt-1 text-[10px] leading-relaxed text-amber-100/70">{sessionErrorMessage}</p>}<button type="button" onClick={onRetrySession} className="mt-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200">Retry setup</button></div>}
           {!uploading && documents.length === 0 && <button type="button" onClick={sessionReady ? onTrySample : onRetrySession} disabled={!sessionReady && !sessionError} className="w-full mt-3 py-2 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{sessionReady ? 'Try the sample' : sessionError ? 'Retry workspace setup' : 'Preparing workspace…'}</button>}
         </div>
 

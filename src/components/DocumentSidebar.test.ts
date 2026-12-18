@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import DocumentSidebar from './DocumentSidebar'
 
-function renderSidebar(sessionReady: boolean, sessionError = false): string {
+function renderSidebar(sessionReady: boolean, sessionError = false, sessionErrorMessage = ''): string {
   return renderToStaticMarkup(React.createElement(DocumentSidebar, {
     sidebarOpen: false,
     documents: [],
@@ -14,6 +14,7 @@ function renderSidebar(sessionReady: boolean, sessionError = false): string {
     isGuest: true,
     sessionReady,
     sessionError,
+    sessionErrorMessage,
     onClose: vi.fn(),
     onUpload: vi.fn(),
     onTrySample: vi.fn(),
@@ -38,11 +39,12 @@ describe('DocumentSidebar workspace readiness', () => {
   })
 
   it('shows retry controls after session initialization fails without enabling upload', () => {
-    const html = renderSidebar(false, true)
+    const html = renderSidebar(false, true, 'Could not reach the session service. Check your connection.')
     const retryButton = html.match(/<button([^>]*)>Retry workspace setup<\/button>/)
     const uploadInput = html.match(/<input[^>]*type="file"[^>]*>/)
 
     expect(html).toContain('Couldn’t start your private workspace.')
+    expect(html).toContain('Could not reach the session service. Check your connection.')
     expect(retryButton).not.toBeNull()
     expect(retryButton?.[1]).not.toContain('disabled=""')
     expect(uploadInput?.[0]).toContain('disabled=""')
