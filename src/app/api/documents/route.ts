@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { documentsDeleteActionSchema, documentsRenameSchema } from '@/lib/validation'
 import { apiSuccess, apiError, handleApiError } from '@/lib/api-response'
 import { logger } from '@/lib/logger'
+import { isMissingRpcFunction } from '@/lib/database-compat'
 
 export async function GET(req: NextRequest) {
   try {
@@ -70,8 +71,30 @@ export async function DELETE(req: NextRequest) {
       }
       const { error } = await supabaseAdmin.rpc('clear_guest_workspace', { p_session_id: ownerScope })
       if (error) {
-        logger.error('documents', 'Guest workspace clear failed', { error: error.message })
-        return apiError('UPSTREAM_ERROR', 'Could not clear the guest workspace. Please retry.')
+        if (!isMissingRpcFunction(error)) {
+          logger.error('documents', 'Guest workspace clear failed', { error: error.message })
+          return apiError('UPSTREAM_ERROR', 'Could not clear the guest workspace. Please retry.')
+        }
+
+        // Older deployments may not have the atomic workspace RPC migration.
+        // Keep the fallback restricted to the verified guest scope; retrying is
+        // safe if either statement fails partway through.
+        logger.warn('documents', 'Atomic guest clear unavailable; using compatibility deletes', {
+          error: error.message,
+        })
+        const { error: feedbackError } = await supabaseAdmin
+          .from('feedback').delete().eq('session_id', ownerScope)
+        if (feedbackError) {
+          logger.error('documents', 'Compatibility feedback clear failed', { error: feedbackError.message })
+          return apiError('UPSTREAM_ERROR', 'Could not clear the guest workspace. Please retry.')
+        }
+
+        const { error: documentsError } = await supabaseAdmin
+          .from('documents').delete().eq('session_id', ownerScope)
+        if (documentsError) {
+          logger.error('documents', 'Compatibility document clear failed', { error: documentsError.message })
+          return apiError('UPSTREAM_ERROR', 'Could not clear the guest workspace. Please retry.')
+        }
       }
       logger.info('documents', 'Guest workspace cleared')
       return apiSuccess({ cleared: true })
@@ -83,8 +106,34 @@ export async function DELETE(req: NextRequest) {
       p_session_id: ownerScope,
     })
     if (error) {
-      logger.error('documents', 'Atomic document delete failed', { error: error.message, documentId })
-      return apiError('UPSTREAM_ERROR', 'Failed to delete document')
+      if (!isMissingRpcFunction(error)) {
+        logger.error('documents', 'Atomic document delete failed', { error: error.message, documentId })
+        return apiError('UPSTREAM_ERROR', 'Failed to delete document')
+      }
+
+      // This remains a single owner-scoped SQL DELETE; the document foreign key
+      // cascades its chunks on older schemas that lack delete_owned_document.
+      logger.warn('documents', 'Atomic document delete unavailable; using compatibility delete', {
+        error: error.message,
+        documentId,
+      })
+      const { data: compatibilityDeleted, error: compatibilityError } = await supabaseAdmin
+        .from('documents')
+        .delete()
+        .eq('id', documentId)
+        .eq('session_id', ownerScope)
+        .select('id')
+        .maybeSingle()
+      if (compatibilityError) {
+        logger.error('documents', 'Compatibility document delete failed', {
+          error: compatibilityError.message,
+          documentId,
+        })
+        return apiError('UPSTREAM_ERROR', 'Failed to delete document')
+      }
+      if (!compatibilityDeleted) return apiError('NOT_FOUND', 'Document not found')
+      logger.info('documents', 'Document deleted with compatibility fallback', { documentId })
+      return apiSuccess({ deleted: true })
     }
     if (!deleted) return apiError('NOT_FOUND', 'Document not found')
     logger.info('documents', 'Document deleted', { documentId })

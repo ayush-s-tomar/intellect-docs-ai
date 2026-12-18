@@ -10,6 +10,7 @@ import { apiSuccess, apiError, handleApiError } from '@/lib/api-response'
 import { logger } from '@/lib/logger'
 import { UPLOAD, RATE_LIMIT } from '@/lib/config'
 import { exceedsUploadRequestLimit } from '@/lib/upload-size'
+import { isMissingRpcFunction } from '@/lib/database-compat'
 import Groq from 'groq-sdk'
 
 const groq = new Groq({ apiKey: env.GROQ_API_KEY })
@@ -137,12 +138,15 @@ export async function POST(req: NextRequest) {
     })
     let documentId: string | number
 
+    if (createError && !isMissingRpcFunction(createError)) throw createError
+
     if (!createError && created?.[0]) {
       documentId = created[0].document_id
     } else {
+      if (!createError) throw new Error('Atomic document persistence returned no document')
       // Older production databases may not have the atomic RPC migration yet.
       // Keep the previously supported service-role insert path as a compatibility
-      // fallback; the rollback below prevents partial documents from lingering.
+      // fallback; the rollback below attempts to remove partial documents.
       logger.warn('upload', 'Atomic persistence unavailable; using compatibility inserts', {
         error: createError?.message,
         sessionId,
@@ -182,11 +186,23 @@ export async function POST(req: NextRequest) {
     return apiSuccess({ document: { id: documentId, name: file.name, session_id: sessionId, summary, size_bytes: sizeBytes }, chunksCreated: chunks.length, wordCount, summary })
   } catch (err) {
     if (docId) {
+      const rollbackErrors: string[] = []
+      let documentRemoved = false
       try {
-        await supabaseAdmin.from('chunks').delete().eq('document_id', docId)
-        await supabaseAdmin.from('documents').delete().eq('id', docId)
+        const { error } = await supabaseAdmin.from('chunks').delete().eq('document_id', docId)
+        if (error) rollbackErrors.push(`chunks: ${error.message}`)
       } catch (cleanupErr) {
-        logger.error('upload', 'Rollback failed', { error: String(cleanupErr), docId })
+        rollbackErrors.push(`chunks: ${String(cleanupErr)}`)
+      }
+      try {
+        const { error } = await supabaseAdmin.from('documents').delete().eq('id', docId)
+        if (error) rollbackErrors.push(`document: ${error.message}`)
+        else documentRemoved = true
+      } catch (cleanupErr) {
+        rollbackErrors.push(`document: ${String(cleanupErr)}`)
+      }
+      if (rollbackErrors.length) {
+        logger.error('upload', 'Rollback cleanup encountered errors', { errors: rollbackErrors, documentRemoved, docId })
       }
     }
     const cause = (err as { cause?: { code?: string; message?: string } } | null)?.cause

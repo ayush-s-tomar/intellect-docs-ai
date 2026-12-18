@@ -22,6 +22,7 @@ const formatSize = (bytes?: number | null) => {
 
 export default function DocumentSidebar({
   sidebarOpen, documents, documentsError, selectedDocIds, uploading, uploadProgress, isGuest,
+  sessionReady,
   onClose, onUpload, onTrySample, onRetryDocuments, onClearAll, onToggleDocSelection, onDeleteDocument, onRenameDocument,
 }: {
   sidebarOpen: boolean
@@ -31,6 +32,7 @@ export default function DocumentSidebar({
   uploading: boolean
   uploadProgress: string
   isGuest: boolean
+  sessionReady: boolean
   onClose: () => void
   onUpload: (event: React.ChangeEvent<HTMLInputElement>) => void
   onTrySample: () => void
@@ -159,7 +161,7 @@ export default function DocumentSidebar({
             <input type="file" className="sr-only" accept=".txt,.pdf,.md" disabled={uploading} onChange={onUpload} aria-label="Upload a PDF, text, or Markdown document" />
           </label>
           {!uploading && <p className="text-[11px] text-slate-500 text-center mt-2 tracking-wider">TXT · PDF · MD · Max 5MB</p>}
-          {!uploading && documents.length === 0 && <button type="button" onClick={onTrySample} className="w-full mt-3 py-2 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 transition-colors">Try the sample</button>}
+          {!uploading && documents.length === 0 && <button type="button" onClick={onTrySample} disabled={!sessionReady} className="w-full mt-3 py-2 px-4 rounded-lg text-xs font-semibold tracking-wider uppercase border border-slate-700 text-slate-300 hover:text-emerald-400 hover:border-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{sessionReady ? 'Try the sample' : 'Preparing workspace…'}</button>}
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4">

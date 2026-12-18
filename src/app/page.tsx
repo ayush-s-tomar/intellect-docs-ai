@@ -556,6 +556,7 @@ export default function Home() {
         uploading={uploading}
         uploadProgress={uploadProgress}
         isGuest={!sessionId.startsWith('account:')}
+        sessionReady={Boolean(sessionId)}
         onClose={() => setSidebarOpen(false)}
         onUpload={handleUpload}
         onTrySample={handleTrySample}
@@ -661,8 +662,8 @@ export default function Home() {
                   disabled={uploading || !sessionId}
                   className="app-cta mt-5 px-6 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                 >
-                  {uploading ? 'Preparing your sample…' : 'Explore with the sample'}
-                  {!uploading && <span aria-hidden="true"> &nbsp;→</span>}
+                  {uploading ? 'Preparing your sample…' : !sessionId ? 'Preparing your workspace…' : 'Explore with the sample'}
+                  {!uploading && sessionId && <span aria-hidden="true"> &nbsp;→</span>}
                 </button>
                 <span className="ml-3 text-xs text-slate-500">No account · private session · files auto-expire</span>
               </div>

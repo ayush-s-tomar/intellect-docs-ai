@@ -23,7 +23,12 @@ async function bootstrapGuestSession(legacyId: string): Promise<string> {
   const response = await fetch('/api/session', { headers: { 'x-session-id': legacyId } })
   const body = await response.json() as { data?: { session_id?: string } }
   if (!response.ok || !body.data?.session_id) throw new Error('Guest session bootstrap failed')
-  localStorage.setItem(STORAGE_KEY, body.data.session_id)
+  try {
+    localStorage.setItem(STORAGE_KEY, body.data.session_id)
+  } catch {
+    // The server also sets an HTTP-only cookie; keep this tab usable when
+    // browser storage is blocked, even though the guest ID cannot persist.
+  }
   return body.data.session_id
 }
 
