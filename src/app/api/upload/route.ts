@@ -15,6 +15,7 @@ import Groq from 'groq-sdk'
 const groq = new Groq({ apiKey: env.GROQ_API_KEY })
 
 const EMBEDDING_BATCH_SIZE = 96
+const INSERT_BATCH_SIZE = 96
 
 async function generateSummary(chunks: string[]): Promise<string> {
   try {
@@ -44,6 +45,8 @@ async function generateSummary(chunks: string[]): Promise<string> {
 }
 
 export async function POST(req: NextRequest) {
+  let docId: string | number | null = null
+
   try {
     if (exceedsUploadRequestLimit(
       req.headers.get('content-length'),
@@ -132,11 +135,42 @@ export async function POST(req: NextRequest) {
       p_size_bytes: sizeBytes,
       p_chunks: chunkRows,
     })
-    if (createError || !created?.[0]) {
-      logger.error('upload', 'Atomic document persistence failed', { error: createError?.message, sessionId })
-      throw createError ?? new Error('Atomic document persistence returned no document')
+    let documentId: string | number
+
+    if (!createError && created?.[0]) {
+      documentId = created[0].document_id
+    } else {
+      // Older production databases may not have the atomic RPC migration yet.
+      // Keep the previously supported service-role insert path as a compatibility
+      // fallback; the rollback below prevents partial documents from lingering.
+      logger.warn('upload', 'Atomic persistence unavailable; using compatibility inserts', {
+        error: createError?.message,
+        sessionId,
+      })
+
+      const { data: doc, error: docError } = await supabaseAdmin
+        .from('documents')
+        .insert({ name: file.name, session_id: sessionId, summary, size_bytes: sizeBytes })
+        .select()
+        .single()
+
+      if (docError) throw docError
+      docId = doc.id
+      documentId = doc.id
+
+      for (let i = 0; i < chunks.length; i += INSERT_BATCH_SIZE) {
+        const batch = chunks.slice(i, i + INSERT_BATCH_SIZE)
+        const rows = batch.map((content, j) => ({
+          document_id: doc.id,
+          content,
+          embedding_v2: chunkRows[i + j].embedding,
+          chunk_index: i + j,
+          session_id: sessionId,
+        }))
+        const { error: chunkError } = await supabaseAdmin.from('chunks').insert(rows)
+        if (chunkError) throw chunkError
+      }
     }
-    const documentId = created[0].document_id
 
     logger.info('upload', 'Document uploaded successfully', {
       sessionId,
@@ -147,6 +181,14 @@ export async function POST(req: NextRequest) {
 
     return apiSuccess({ document: { id: documentId, name: file.name, session_id: sessionId, summary, size_bytes: sizeBytes }, chunksCreated: chunks.length, wordCount, summary })
   } catch (err) {
+    if (docId) {
+      try {
+        await supabaseAdmin.from('chunks').delete().eq('document_id', docId)
+        await supabaseAdmin.from('documents').delete().eq('id', docId)
+      } catch (cleanupErr) {
+        logger.error('upload', 'Rollback failed', { error: String(cleanupErr), docId })
+      }
+    }
     const cause = (err as { cause?: { code?: string; message?: string } } | null)?.cause
     logger.error('upload', 'Upload failed', {
       error: String(err),
