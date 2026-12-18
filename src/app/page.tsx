@@ -216,6 +216,8 @@ export default function Home() {
       } else {
         if (data.code === 'RATE_LIMITED') {
           showToast(`Upload limit reached. Max ${RATE_LIMIT.UPLOAD.MAX_REQUESTS} uploads per hour.`, 'warning', 5000)
+        } else if (data.code === 'INTERNAL_ERROR') {
+          showToast('The upload service is temporarily unavailable. Please try again later.', 'error', 5000)
         } else {
           showToast('Upload failed: ' + data.error, 'error', 5000)
         }
@@ -261,6 +263,8 @@ export default function Home() {
         showToast(`✓ Sample handbook loaded: ${data.data.chunksCreated} chunks indexed. Try a question below.`, 'success', 4000)
       } else if (data.code === 'RATE_LIMITED') {
         showToast(`Upload limit reached. Max ${RATE_LIMIT.UPLOAD.MAX_REQUESTS} uploads per hour.`, 'warning', 5000)
+      } else if (data.code === 'INTERNAL_ERROR') {
+        showToast('The demo is temporarily unavailable. Please try again later.', 'error', 5000)
       } else {
         showToast('Could not load the sample: ' + data.error, 'error', 5000)
       }
