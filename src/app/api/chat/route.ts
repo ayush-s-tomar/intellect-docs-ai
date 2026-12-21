@@ -12,6 +12,7 @@ import { logger } from '@/lib/logger'
 import { isGroqDailyLimitError, isGroqRateLimitError, DAILY_LIMIT_MESSAGE } from '@/lib/groq-errors'
 import { buildSystemPrompt } from '@/lib/prompts'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { isBroadDocumentQuestion } from '@/lib/generic-question'
 
 const groq = new Groq({ apiKey: env.GROQ_API_KEY })
 
@@ -59,7 +60,64 @@ export async function POST(req: NextRequest) {
       docIds,
     })
 
-    const context = chunksToContext(finalChunks)
+    const broadQuestion = isBroadDocumentQuestion(userQuery)
+    let broadContext = ''
+
+    if (broadQuestion) {
+      const { data: broadDocuments, error: broadDocumentsError } = await supabaseAdmin
+        .from('documents')
+        .select('id, name, summary')
+        .eq('session_id', ownerScope)
+        .in('id', docIds)
+
+      if (broadDocumentsError) {
+        logger.warn('chat', 'Could not load broad-question document summaries', { error: broadDocumentsError.message })
+      }
+
+      const { data: broadChunks, error: broadChunksError } = await supabaseAdmin
+        .from('chunks')
+        .select('document_id, content, chunk_index')
+        .eq('session_id', ownerScope)
+        .in('document_id', docIds)
+        .order('document_id', { ascending: true })
+        .order('chunk_index', { ascending: true })
+
+      if (broadChunksError) {
+        logger.warn('chat', 'Could not load broad-question opening chunks', { error: broadChunksError.message })
+      }
+
+      const documentNames = new Map(
+        (broadDocuments ?? []).map(document => [String(document.id), document.name])
+      )
+      const summarySections = (broadDocuments ?? [])
+        .filter(document => typeof document.summary === 'string' && document.summary.trim())
+        .map(document => `[Document summary: ${document.name}]\n${document.summary.trim()}`)
+
+      const firstChunksByDocument = new Map<number, { content: string; document_id: number }[]>()
+      for (const chunk of broadChunks ?? []) {
+        if (!chunk.content || !chunk.content.trim()) continue
+        const documentId = Number(chunk.document_id)
+        const existing = firstChunksByDocument.get(documentId) ?? []
+        if (existing.length < 3) existing.push({ document_id: documentId, content: chunk.content.trim() })
+        firstChunksByDocument.set(documentId, existing)
+      }
+
+      const openingSections: string[] = []
+      for (const [documentId, chunks] of firstChunksByDocument) {
+        const name = documentNames.get(String(documentId)) ?? 'Selected document'
+        openingSections.push(
+          `[Opening excerpts: ${name}]\n${chunks.map((chunk, index) => `[Opening chunk ${index + 1}]\n${chunk.content}`).join('\n\n')}`
+        )
+      }
+
+      broadContext = [...summarySections, ...openingSections].filter(Boolean).join('\n\n')
+    }
+
+    const normalContext = chunksToContext(finalChunks)
+    const context = broadContext
+      ? `${broadContext}\n\n${normalContext === 'No context found.' ? '' : normalContext}`.trim()
+      : normalContext
+
     const { data: sourceDocuments, error: sourceDocumentsError } = finalChunks.length
       ? await supabaseAdmin
           .from('documents')
@@ -76,7 +134,7 @@ export async function POST(req: NextRequest) {
       document_name: sourceNames.get(String(source.document_id)) ?? null,
     }))
 
-    if (sources.length === 0) {
+    if (sources.length === 0 && (!broadQuestion || !broadContext.trim())) {
       const noPassage = 'I could not find a relevant passage in the selected documents. Try a more specific question or select another document.'
       const body = [
         `data: ${JSON.stringify({ sources: [] })}`,
