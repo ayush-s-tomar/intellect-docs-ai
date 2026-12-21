@@ -20,6 +20,7 @@ import {
 import { extractPdfText as readPdfText } from '@/lib/pdf-extract'
 import { buildChatExportText } from '@/lib/chat-export'
 import { parseSseBuffer } from '@/lib/sse'
+import { lowMatchLabel } from '@/lib/similarity'
 
 export default function Home() {
   const { sessionId, sessionError, sessionErrorMessage, retrySession } = useSessionId()
@@ -706,6 +707,9 @@ export default function Home() {
                                       />
                                     </span>
                                     <span className="text-slate-500">{src.similarity}%</span>
+                                    {lowMatchLabel(src.similarity) && (
+                                      <span className="text-amber-400">low match</span>
+                                    )}
                                   </span>
                                 )}
                               </span>

@@ -57,6 +57,7 @@ Most "chat with your PDF" demos either hallucinate past the source or hide why a
 - Upload `.txt`, `.md` or `.pdf` (PDF text is extracted in the browser), up to 5 MB, and pick documents from the sidebar
 - Streaming answers rendered as markdown, with `(Chunk N)` citations
 - Source cards identify the document, show the exact excerpt and real cosine similarity, and support citation-linked copying
+- Broad questions such as summaries or document overviews use the stored upload summary and the first three chunks from each selected document alongside normal retrieval
 - Multi-turn follow-ups (the last 6 messages resolve references such as "it")
 - Searchable, paginated document library with rename, upload date, byte size, deletion confirmation, and guest-workspace clearing
 - One-click sample document, example-question chips, chat export, and an eval dashboard with JSON/CSV export at `/eval`
